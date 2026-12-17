@@ -171,6 +171,23 @@ export function createMockInteraction(message, commandData, args) {
   return mockInteraction;
 }
 
+function parseTimeoutMinutes(value) {
+  if (typeof value !== 'string') return value;
+  const normalized = value.trim().toLowerCase();
+  const match = normalized.match(/^(\d+(?:\.\d+)?)(s|m|h|d|w)$/);
+  if (!match) return value;
+
+  const amount = Number(match[1]);
+  const minutesPerUnit = { s: 1 / 60, m: 1, h: 60, d: 1440, w: 10080 }[match[2]];
+  return Math.max(1, Math.ceil(amount * minutesPerUnit));
+}
+
+async function getRepliedMessage(message) {
+  if (message.referencedMessage) return message.referencedMessage;
+  if (!message.reference?.messageId || typeof message.fetchReference !== 'function') return null;
+  return message.fetchReference().catch(() => null);
+}
+
 export function supportsPrefixExecution(command) {
   if (command.prefixOnly === false || command.slashOnly === true) {
     return false;
@@ -189,7 +206,29 @@ export function supportsPrefixExecution(command) {
 }
 
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
-  const mockInteraction = createMockInteraction(message, command.data, args);
+  let commandArgs = [...args];
+  const commandJson = getCommandJson(command.data);
+  const firstOption = commandJson?.options?.find((option) => option.type !== 1 && option.type !== 2);
+  const expectsUserTarget = firstOption?.type === 6;
+  const suppliedTarget = commandArgs[0] && /^<@!?\d+>$|^\d{17,20}$/.test(commandArgs[0]);
+
+  if (expectsUserTarget && !suppliedTarget) {
+    const repliedMessage = await getRepliedMessage(message);
+    if (repliedMessage?.author?.id) {
+      commandArgs.unshift(`<@${repliedMessage.author.id}>`);
+      // The command adapters resolve members synchronously from the guild cache.
+      // Populate it here so reply targets work even when they were not cached yet.
+      if (message.guild && !message.guild.members.cache.has(repliedMessage.author.id)) {
+        await message.guild.members.fetch(repliedMessage.author.id).catch(() => null);
+      }
+    }
+  }
+
+  if (commandJson?.name === 'timeout' && commandArgs.length > 1) {
+    commandArgs[1] = parseTimeoutMinutes(commandArgs[1]);
+  }
+
+  const mockInteraction = createMockInteraction(message, command.data, commandArgs);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
 
