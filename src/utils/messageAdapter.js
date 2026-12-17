@@ -52,7 +52,7 @@ export function resolvePrefixAccessKey(commandData, args) {
   return commandName;
 }
 
-export function createMockInteraction(message, commandData, args) {
+export function createMockInteraction(message, commandData, args, replyTarget = null) {
   const options = mapArgumentsToOptions(args, commandData);
   const commandStartTime = Date.now();
 
@@ -75,6 +75,7 @@ export function createMockInteraction(message, commandData, args) {
       get: (name) => options.get(name),
       getString: (name) => options.getString(name),
       getUser: (name) => {
+        if (name === 'target' && replyTarget?.user) return replyTarget.user;
         const userId = options.getUser(name);
         if (!userId || !message.guild) return null;
 
@@ -94,6 +95,7 @@ export function createMockInteraction(message, commandData, args) {
         };
       },
       getMember: (name) => {
+        if (name === 'target' && replyTarget?.member) return replyTarget.member;
         const userId = options.getUser(name);
         if (!userId || !message.guild) return null;
 
@@ -184,8 +186,20 @@ function parseTimeoutMinutes(value) {
 
 async function getRepliedMessage(message) {
   if (message.referencedMessage) return message.referencedMessage;
-  if (!message.reference?.messageId || typeof message.fetchReference !== 'function') return null;
-  return message.fetchReference().catch(() => null);
+  const referencedMessageId = message.reference?.messageId;
+  if (!referencedMessageId) return null;
+
+  if (typeof message.fetchReference === 'function') {
+    const referencedMessage = await message.fetchReference().catch(() => null);
+    if (referencedMessage) return referencedMessage;
+  }
+
+  // Some Discord.js message states do not resolve fetchReference(), but the
+  // referenced message can still be fetched directly from this channel.
+  if (message.channel?.messages?.fetch) {
+    return message.channel.messages.fetch(referencedMessageId).catch(() => null);
+  }
+  return null;
 }
 
 export function supportsPrefixExecution(command) {
@@ -207,6 +221,7 @@ export function supportsPrefixExecution(command) {
 
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
   let commandArgs = [...args];
+  let replyTarget = null;
   const commandJson = getCommandJson(command.data);
   const firstOption = commandJson?.options?.find((option) => option.type !== 1 && option.type !== 2);
   const expectsUserTarget = firstOption?.type === 6;
@@ -216,10 +231,16 @@ export async function executePrefixCommand(command, message, args, client, prefi
     const repliedMessage = await getRepliedMessage(message);
     if (repliedMessage?.author?.id) {
       commandArgs.unshift(`<@${repliedMessage.author.id}>`);
-      // The command adapters resolve members synchronously from the guild cache.
-      // Populate it here so reply targets work even when they were not cached yet.
-      if (message.guild && !message.guild.members.cache.has(repliedMessage.author.id)) {
-        await message.guild.members.fetch(repliedMessage.author.id).catch(() => null);
+      const member = message.guild
+        ? await message.guild.members.fetch(repliedMessage.author.id).catch(() => null)
+        : null;
+      replyTarget = {
+        user: member?.user ?? repliedMessage.author,
+        member,
+      };
+      if (!replyTarget.member && message.guild?.members?.cache?.has(repliedMessage.author.id)) {
+        replyTarget.member = message.guild.members.cache.get(repliedMessage.author.id);
+        replyTarget.user = replyTarget.member.user;
       }
     }
   }
@@ -228,7 +249,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
     commandArgs[1] = parseTimeoutMinutes(commandArgs[1]);
   }
 
-  const mockInteraction = createMockInteraction(message, command.data, commandArgs);
+  const mockInteraction = createMockInteraction(message, command.data, commandArgs, replyTarget);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
 
