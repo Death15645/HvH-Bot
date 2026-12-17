@@ -12,6 +12,7 @@ import { getCommandPrefix, getBotMessage, isBotOwner, isCommandCategoryEnabled, 
 import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abuseProtection.js';
 import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
+import { processAutomodMessage } from '../services/automodService.js';
 import {
   getCountingGameConfig,
   saveCountingGameConfig,
@@ -29,6 +30,9 @@ export default {
       if (message.author.bot || !message.guild) return;
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
+
+      const automodProcessed = await processAutomodMessage(message, client);
+      if (automodProcessed) return;
 
       const countingProcessed = await handleCountingGame(message, client);
       if (countingProcessed) {
