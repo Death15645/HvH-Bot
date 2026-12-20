@@ -1,8 +1,9 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { Events, EmbedBuilder, AttachmentBuilder, PermissionFlagsBits } from 'discord.js';
 import { getColor, botConfig } from '../config/bot.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
 import { formatWelcomeMessage } from '../utils/welcome.js';
+import { createWelcomeCard } from '../utils/welcomeCard.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { setBirthday as dbSetBirthday } from '../utils/database.js';
@@ -30,10 +31,8 @@ export default {
             // join pipeline (auto-role, verification, logging, counters) must still run.
             if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
                 const formatData = { user, guild, member };
-                const welcomeMessage = formatWelcomeMessage(
-                    welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
-                    formatData
-                );
+                const welcomeTemplate = welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!';
+                const welcomeMessage = formatWelcomeMessage(welcomeTemplate, formatData);
 
                 const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
 
@@ -46,12 +45,36 @@ export default {
                     : `Welcome to ${guild.name}!`;
 
                 const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
+                let cardSent = false;
 
-                if (!canEmbed) {
+                if (permissions.has(PermissionFlagsBits.AttachFiles)) {
+                    try {
+                        const card = await createWelcomeCard(member);
+                        // Keep a custom welcome message as the card's caption.
+                        const defaultTemplate = botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!';
+                        const customCaption = welcomeTemplate !== defaultTemplate && welcomeTemplate !== 'Welcome {user} to {server}!'
+                            ? welcomeMessage
+                            : '';
+                        const cardContent = [
+                            welcomeConfig.welcomePing && !customCaption.includes(user.id) ? user.toString() : '',
+                            customCaption,
+                        ].filter(Boolean).join(' ').slice(0, 2000);
+                        await channel.send({
+                            content: cardContent || undefined,
+                            files: [new AttachmentBuilder(card, { name: 'welcome.png' })],
+                            allowedMentions: { parse: [], users: welcomeConfig.welcomePing ? [user.id] : [] },
+                        });
+                        cardSent = true;
+                    } catch (error) {
+                        logger.warn(`Could not send welcome card in guild ${guild.id}: ${error.message}`);
+                    }
+                }
+
+                if (!cardSent && !canEmbed) {
                     await channel.send({
                         content: messageContent || welcomeMessage
                     });
-                } else {
+                } else if (!cardSent) {
                     const embed = new EmbedBuilder()
                         .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
                         .setTitle(embedTitle)
