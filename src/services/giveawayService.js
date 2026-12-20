@@ -72,6 +72,9 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
                 ? winners.map(id => `<@${id}>`).join(', ')
                 : 'No valid entries';
             embed.addFields({ name: '🎯 Winners', value: winnerDisplay, inline: false });
+        } else if (giveaway.endsAt || giveaway.endTime) {
+            const timestamp = Math.floor(Number(giveaway.endsAt || giveaway.endTime) / 1000);
+            embed.addFields({ name: 'Ends', value: '<t:' + timestamp + ':R>', inline: false });
         }
 
         embed.setTimestamp();

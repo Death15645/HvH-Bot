@@ -1,6 +1,6 @@
 import { readdir } from 'fs/promises';
 import { join } from 'path';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 import { dirname } from 'path';
 import { logger } from '../../utils/logger.js';
 
@@ -12,11 +12,12 @@ export default async function loadEvents(client) {
     const eventFiles = await readdir(eventsPath).then(files => files.filter(file => file.endsWith('.js')));
 
     logger.info(`Found ${eventFiles.length} event files to load`);
+    let interactionHandlerLoaded = false;
 
     for (const file of eventFiles) {
         const filePath = join(eventsPath, file);
         try {
-            const { default: event } = await import(`file://${filePath}`);
+            const { default: event } = await import(pathToFileURL(filePath).href);
 
             if (!event?.name || typeof event.execute !== 'function') {
                 logger.warn(`Event ${file} is missing required "name" or "execute" properties.`);
@@ -38,8 +39,12 @@ export default async function loadEvents(client) {
                 client.on(event.name, safeExecute);
                 logger.info(`✅ Registered event: ${event.name}`);
             }
+            if (event.name === 'interactionCreate') interactionHandlerLoaded = true;
         } catch (error) {
             logger.error(`Error loading event ${file}:`, error);
         }
+    }
+    if (!interactionHandlerLoaded) {
+        throw new Error('The interactionCreate event failed to load. Check the event loading errors above.');
     }
 }

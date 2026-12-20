@@ -1,4 +1,5 @@
 import { installBotRoleEmbedColor } from './utils/botRoleEmbedColor.js';
+import { checkTimedGiveaways } from './services/giveawayManager.js';
 import 'dotenv/config';
 import { Client, Collection, GatewayIntentBits } from 'discord.js';
 import { REST } from '@discordjs/rest';
@@ -248,6 +249,8 @@ class TitanBot extends Client {
   }
 
   setupCronJobs() {
+    cron.schedule('*/15 * * * * *', runSafeTask('giveaway_check', () => checkTimedGiveaways(this)));
+    void checkTimedGiveaways(this);
     cron.schedule('*/15 * * * *', runSafeTask('counter_update', () => this.updateAllCounters()));
   }
 

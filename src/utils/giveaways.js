@@ -29,8 +29,7 @@ function arrayToGiveawayMap(giveaways) {
 export async function getGuildGiveaways(client, guildId) {
     try {
         if (!client.db) {
-            logger.warn('Database not available for getGuildGiveaways');
-            return [];
+            throw new Error('Giveaway database is unavailable.');
         }
 
         const key = giveawayKey(guildId);
@@ -43,7 +42,7 @@ export async function getGuildGiveaways(client, guildId) {
         return Array.isArray(unwrappedGiveaways) ? unwrappedGiveaways : [];
     } catch (error) {
         logger.error(`Error getting giveaways for guild ${guildId}:`, error);
-        return [];
+        throw error;
     }
 }
 
@@ -69,7 +68,7 @@ export async function saveGiveaway(client, guildId, giveawayData) {
         const giveawayMap = arrayToGiveawayMap(giveaways);
         giveawayMap[giveawayData.messageId] = giveawayData;
         
-        await client.db.set(key, giveawayMap);
+        if (!await client.db.set(key, giveawayMap)) return false;
         
         logger.debug(`Saved giveaway ${giveawayData.messageId} in guild ${guildId}`);
         return true;
@@ -109,7 +108,7 @@ export async function deleteGiveaway(client, guildId, messageId) {
         }
         
         delete giveawayMap[messageId];
-        await client.db.set(key, giveawayMap);
+        if (!await client.db.set(key, giveawayMap)) return false;
         
         logger.debug(`Deleted giveaway ${messageId} from guild ${guildId}`);
         return true;

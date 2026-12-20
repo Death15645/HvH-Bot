@@ -66,6 +66,9 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
     channel: message.channel,
     guild: message.guild,
     guildId: message.guild?.id,
+    inGuild: () => Boolean(message.guild),
+    inCachedGuild: () => Boolean(message.guild),
+    isChatInputCommand: () => true,
 
     commandName: commandData?.name || null,
     commandId: message.id,

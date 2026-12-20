@@ -2,6 +2,17 @@
 
 import { buildUserErrorEmbed } from './embeds.js';
 import { logger } from './logger.js';
+import { MessageFlags, MessageFlagsBitField } from 'discord.js';
+
+function prefixPayload(payload) {
+  if (!payload || typeof payload !== 'object' || payload.flags == null) return payload;
+  const flags = new MessageFlagsBitField(payload.flags).remove(MessageFlags.Ephemeral).bitfield;
+  const result = { ...payload };
+  if (flags) result.flags = flags;
+  else delete result.flags;
+  delete result.ephemeral;
+  return result;
+}
 
 function getCommandJson(commandData) {
   return commandData?.toJSON ? commandData.toJSON() : commandData;
@@ -86,7 +97,7 @@ export class ResponseCoordinator {
       return null;
     }
 
-    const sentMessage = await this.message.channel.send(payload);
+    const sentMessage = await this.message.channel.send(prefixPayload(payload));
     this.setReplyMessage(sentMessage);
     return sentMessage;
   }
@@ -106,11 +117,10 @@ export class ResponseCoordinator {
       return this.edit(payload);
     }
 
-    this.interaction.replied = true;
-
     if (this.message?.channel) {
-      const sentMessage = await this.message.channel.send(payload);
+      const sentMessage = await this.message.channel.send(prefixPayload(payload));
       this.setReplyMessage(sentMessage);
+      this.interaction.replied = true;
       return sentMessage;
     }
 
@@ -124,7 +134,7 @@ export class ResponseCoordinator {
 
     if (this.interaction.replied) {
       if (this.message?.channel) {
-        return this.message.channel.send(payload);
+        return this.message.channel.send(prefixPayload(payload));
       }
       await this.interaction.followUp(payload);
       return null;
@@ -146,11 +156,11 @@ export class ResponseCoordinator {
     const existing = this.getReplyMessage();
     if (existing) {
       try {
-        return await existing.edit(payload);
+        return await existing.edit(prefixPayload(payload));
       } catch (error) {
         logger.debug(`ResponseCoordinator edit failed: ${error.message}`);
         if (this.message?.channel) {
-          const sentMessage = await this.message.channel.send(payload);
+          const sentMessage = await this.message.channel.send(prefixPayload(payload));
           this.setReplyMessage(sentMessage);
           return sentMessage;
         }
@@ -172,7 +182,7 @@ export class ResponseCoordinator {
 
   async followUp(payload) {
     if (this.message?.channel) {
-      return this.message.channel.send(payload);
+      return this.message.channel.send(prefixPayload(payload));
     }
 
     return this.interaction.followUp(payload);

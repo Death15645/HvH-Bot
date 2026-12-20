@@ -761,30 +761,35 @@ class PostgreSQLDatabase {
                     return true;
                 
                 case 'guild_giveaways':
-                    await this.pool.query(
-                        `INSERT INTO ${pgConfig.tables.guilds} (id, created_at) 
-                         VALUES ($1, CURRENT_TIMESTAMP) 
-                         ON CONFLICT (id) DO NOTHING`,
-                        [parsedKey.guildId]
-                    );
-                    
-                    await this.pool.query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
-
-                    const giveaways = Array.isArray(value)
-                        ? value
-                        : (value && typeof value === 'object' ? Object.values(value) : []);
-
-                    for (const giveaway of giveaways) {
-                        if (!giveaway?.messageId) {
-                            continue;
+                    {
+                        const connection = await this.pool.connect();
+                        try {
+                            await connection.query('BEGIN');
+                            await connection.query(
+                                `INSERT INTO ${pgConfig.tables.guilds} (id, created_at)
+                                 VALUES ($1, CURRENT_TIMESTAMP) ON CONFLICT (id) DO NOTHING`,
+                                [parsedKey.guildId]
+                            );
+                            await connection.query(`DELETE FROM ${pgConfig.tables.giveaways} WHERE guild_id = $1`, [parsedKey.guildId]);
+                            const giveaways = Array.isArray(value)
+                                ? value : (value && typeof value === 'object' ? Object.values(value) : []);
+                            for (const giveaway of giveaways) {
+                                if (!giveaway?.messageId) continue;
+                                await connection.query(
+                                    `INSERT INTO ${pgConfig.tables.giveaways} (guild_id, message_id, data, ends_at)
+                                     VALUES ($1, $2, $3, $4)`,
+                                    [parsedKey.guildId, giveaway.messageId, giveaway, giveaway.endsAt ? new Date(giveaway.endsAt) : null]
+                                );
+                            }
+                            await connection.query('COMMIT');
+                            return true;
+                        } catch (error) {
+                            await connection.query('ROLLBACK').catch(() => {});
+                            throw error;
+                        } finally {
+                            connection.release();
                         }
-                        await this.pool.query(
-                            `INSERT INTO ${pgConfig.tables.giveaways} (guild_id, message_id, data, ends_at) 
-                             VALUES ($1, $2, $3, $4)`,
-                            [parsedKey.guildId, giveaway.messageId, giveaway, giveaway.endsAt ? new Date(giveaway.endsAt) : null]
-                        );
                     }
-                    return true;
                 
                 case 'welcome_config':
                     await this.pool.query(
