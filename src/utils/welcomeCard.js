@@ -33,38 +33,40 @@ async function fetchAvatar(user) {
 }
 
 export function renderWelcomeCard({ username, serverName, memberCount, avatar = null }) {
-  const name = fitLabel(username, 20) || 'Member';
-  const server = fitLabel(serverName, 27) || 'Server';
-  const title = escapeXml(`Welcome ${name}`);
+  const name = fitLabel(username, 17) || 'Member';
+  const server = fitLabel(serverName, 21) || 'Server';
+  const title = escapeXml(name);
   const subtitle = escapeXml(server);
   const number = escapeXml(Number.isFinite(Number(memberCount)) ? Number(memberCount).toLocaleString('en-US') : '—');
   const initials = escapeXml([...name][0]?.toLocaleUpperCase() || 'M');
   const avatarImage = avatar
-    ? `<image x="188" y="78" width="104" height="104" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)" xlink:href="data:image/png;base64,${avatar.toString('base64')}" />`
-    : `<text x="240" y="145" text-anchor="middle" font-family="DejaVu Sans" font-size="42" font-weight="bold" fill="#ffffff">${initials}</text>`;
-  const titleSize = [...name].length > 15 ? 20 : 23;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="480" height="336" viewBox="0 0 480 336">
+    ? `<image x="23" y="36" width="72" height="88" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)" xlink:href="data:image/png;base64,${avatar.toString('base64')}" />`
+    : `<text x="59" y="89" text-anchor="middle" font-family="DejaVu Sans" font-size="30" font-weight="bold" fill="#ffffff">${initials}</text>`;
+  const titleSize = [...name].length > 12 ? 15 : 19;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="360" height="160" viewBox="0 0 360 160">
     <defs>
-      <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2ad6de"/><stop offset="1" stop-color="#8071f3"/></linearGradient>
-      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#282d34"/><stop offset="1" stop-color="#1c2027"/></linearGradient>
-      <clipPath id="avatarClip"><circle cx="240" cy="130" r="52"/></clipPath>
+      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#202c39"/><stop offset="1" stop-color="#101922"/></linearGradient>
+      <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a8e6ff"/><stop offset="1" stop-color="#38a9ed"/></linearGradient>
+      <clipPath id="avatarClip"><polygon points="59,36 95,57 95,103 59,124 23,103 23,57"/></clipPath>
+      <clipPath id="panelClip"><rect x="1" y="1" width="358" height="158" rx="18"/></clipPath>
     </defs>
-    <rect x="5" y="8" width="407" height="265" rx="38" fill="#1bbbc9"/>
-    <rect x="68" y="62" width="407" height="266" rx="38" fill="url(#accent)"/>
-    <rect x="18" y="21" width="444" height="294" rx="36" fill="url(#panel)" stroke="#404a57" stroke-width="1.5"/>
-    <rect x="104" y="34" width="272" height="27" rx="8" fill="#343b45"/>
-    <text x="240" y="52" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="bold" fill="#e6edf5">MEMBER #${number}</text>
-    <circle cx="240" cy="130" r="57" fill="url(#accent)"/>
-    <circle cx="240" cy="130" r="54" fill="#e7f6fa"/>
-    <circle cx="240" cy="130" r="52" fill="#415269"/>
+    <rect x="1" y="1" width="358" height="158" rx="18" fill="url(#panel)" stroke="#43505c"/>
+    <g clip-path="url(#panelClip)" stroke="#8296a8" stroke-opacity=".12" stroke-width="1">
+      <path d="M286 0 L360 74 M299 0 L373 74 M312 0 L386 74 M325 0 L399 74 M338 0 L412 74"/>
+    </g>
+    <rect x="0" y="34" width="3" height="92" rx="1.5" fill="url(#sky)"/>
+    <polygon points="59,31 100,55 100,105 59,129 18,105 18,55" fill="url(#sky)"/>
+    <polygon points="59,36 95,57 95,103 59,124 23,103 23,57" fill="#354655"/>
     ${avatarImage}
-    <text x="240" y="225" text-anchor="middle" font-family="DejaVu Sans" font-size="${titleSize}" font-weight="bold" fill="#ffffff">${title}</text>
-    <text x="240" y="248" text-anchor="middle" font-family="DejaVu Sans" font-size="13" fill="#aebac8">to</text>
-    <text x="240" y="273" text-anchor="middle" font-family="DejaVu Sans" font-size="17" font-weight="bold" fill="#dbe7f2">${subtitle}</text>
-    <rect x="221" y="291" width="38" height="3" rx="1.5" fill="url(#accent)"/>
+    <g font-family="DejaVu Sans">
+      <text x="119" y="43" font-size="10" font-weight="bold" letter-spacing="2" fill="#83d5ff">WELCOME</text>
+      <text x="119" y="72" font-size="${titleSize}" font-weight="bold" fill="#ffffff">${title}</text>
+      <text x="119" y="94" font-size="12" fill="#b6c5d2">${subtitle}</text>
+      <rect x="119" y="108" width="112" height="24" rx="6" fill="#30404d"/>
+      <text x="128" y="124" font-size="10" font-weight="bold" fill="#a8e6ff">#${number}</text>
+    </g>
   </svg>`;
   return new Resvg(svg, {
-    fitTo: { mode: 'width', value: 320 },
     font: { loadSystemFonts: false, fontFiles, defaultFontFamily: 'DejaVu Sans' },
   }).render().asPng();
 }
@@ -78,3 +80,4 @@ export async function createWelcomeCard(member) {
     avatar,
   });
 }
+
