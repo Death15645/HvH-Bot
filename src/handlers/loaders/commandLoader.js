@@ -9,6 +9,9 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const MAX_COMMANDS = 100;
 const COMMAND_COUNT_WARN_THRESHOLD = 90;
+// Keep the welcome controls available in every server even when the global
+// command list reaches Discord's limit.
+const GUILD_COMMANDS = new Set(['welcome', 'greet']);
 
 function getSubcommandInfo(commandData) {
     const subcommands = [];
@@ -222,18 +225,18 @@ function validateCommands(commands) {
 }
 
 function prepareCommandsForRegistration(commands) {
-    if (commands.length >= COMMAND_COUNT_WARN_THRESHOLD) {
-        logger.warn(`Command count (${commands.length}) is near Discord's ${MAX_COMMANDS} global command limit`);
-    }
+    const guildCommands = commands.filter((command) => GUILD_COMMANDS.has(command.name));
+    const globalCandidates = commands.filter((command) => !GUILD_COMMANDS.has(command.name));
+    const global = globalCandidates.slice(0, MAX_COMMANDS);
+    guildCommands.push(...globalCandidates.slice(MAX_COMMANDS));
 
-    if (commands.length <= MAX_COMMANDS) {
-        return commands;
+    if (global.length >= COMMAND_COUNT_WARN_THRESHOLD) {
+        logger.warn(`Registering ${global.length} global commands and ${guildCommands.length} per-server commands`);
     }
-
-    logger.warn(`Command count (${commands.length}) exceeds Discord limit (${MAX_COMMANDS}), truncating...`);
-    const truncated = commands.slice(0, MAX_COMMANDS);
-    logger.info(`Truncated to ${truncated.length} commands for registration`);
-    return truncated;
+    if (guildCommands.length > MAX_COMMANDS) {
+        throw new Error('The per-server command list exceeds Discord\'s command limit.');
+    }
+    return { global, guild: guildCommands };
 }
 
 async function registerGlobalCommands(client, clientId, commands, totalSubcommands) {
@@ -250,7 +253,7 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     validateCommands(commands);
     logger.info('Command validation passed');
 
-    const commandsToRegister = prepareCommandsForRegistration(commands);
+    const commandsToRegister = prepareCommandsForRegistration(commands).global;
 
     if (botConfig.commands?.deleteCommands) {
         logger.info('Clearing existing global commands before registration...');
@@ -263,12 +266,35 @@ async function registerGlobalCommands(client, clientId, commands, totalSubcomman
     logger.info('Global commands may take up to an hour to appear in all servers on first deploy');
 }
 
+export async function registerGuildCommands(client, guildId, clientId, commands = null) {
+    if (!clientId || !client.rest) return;
+    const allCommands = commands ?? collectCommandPayloads(client).commands;
+    const guildCommands = prepareCommandsForRegistration(allCommands).guild;
+
+    for (const command of guildCommands) {
+        // Guild commands do not use global installation or DM contexts.
+        const { name, description, options, default_member_permissions, type, nsfw,
+            name_localizations, description_localizations } = command;
+        try {
+            await client.rest.post(`/applications/${clientId}/guilds/${guildId}/commands`, {
+                body: { name, description, options, default_member_permissions, type, nsfw,
+                    name_localizations, description_localizations },
+            });
+        } catch (error) {
+            logger.error(`Could not register /${name} in guild ${guildId}:`, error);
+        }
+    }
+}
+
 export async function registerCommands(client, options = {}) {
     const { clientId = null } = options;
 
     try {
         const { commands, totalSubcommands } = collectCommandPayloads(client);
         await registerGlobalCommands(client, clientId, commands, totalSubcommands);
+        for (const guild of client.guilds.cache.values()) {
+            await registerGuildCommands(client, guild.id, clientId, commands);
+        }
     } catch (error) {
         logger.error('Error registering commands:', error);
         throw error;

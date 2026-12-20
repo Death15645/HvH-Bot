@@ -64,6 +64,7 @@ export function renderWelcomeCard({ username, serverName, memberCount, avatar = 
     <rect x="221" y="291" width="38" height="3" rx="1.5" fill="url(#accent)"/>
   </svg>`;
   return new Resvg(svg, {
+    fitTo: { mode: 'width', value: 320 },
     font: { loadSystemFonts: false, fontFiles, defaultFontFamily: 'DejaVu Sans' },
   }).render().asPng();
 }

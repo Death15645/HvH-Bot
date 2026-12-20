@@ -1,8 +1,6 @@
-import { Events, EmbedBuilder, AttachmentBuilder, PermissionFlagsBits } from 'discord.js';
-import { getColor, botConfig } from '../config/bot.js';
+import { Events, AttachmentBuilder, PermissionFlagsBits } from 'discord.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
-import { formatWelcomeMessage } from '../utils/welcome.js';
 import { createWelcomeCard } from '../utils/welcomeCard.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
@@ -30,73 +28,18 @@ export default {
             // Skip only the welcome message if permissions are missing; the rest of the
             // join pipeline (auto-role, verification, logging, counters) must still run.
             if (permissions?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
-                const formatData = { user, guild, member };
-                const welcomeTemplate = welcomeConfig.welcomeMessage || welcomeConfig.welcomeEmbed?.description || botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!';
-                const welcomeMessage = formatWelcomeMessage(welcomeTemplate, formatData);
-
-                const messageContent = welcomeConfig.welcomePing ? user.toString() : null;
-
-                const embedTitle = formatWelcomeMessage(
-                    welcomeConfig.welcomeEmbed?.title || '🎉 Welcome!',
-                    formatData
-                );
-                const embedFooter = welcomeConfig.welcomeEmbed?.footer
-                    ? formatWelcomeMessage(welcomeConfig.welcomeEmbed.footer, formatData)
-                    : `Welcome to ${guild.name}!`;
-
-                const canEmbed = permissions.has(PermissionFlagsBits.EmbedLinks);
-                let cardSent = false;
-
                 if (permissions.has(PermissionFlagsBits.AttachFiles)) {
                     try {
                         const card = await createWelcomeCard(member);
-                        // Keep a custom welcome message as the card's caption.
-                        const defaultTemplate = botConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!';
-                        const customCaption = welcomeTemplate !== defaultTemplate && welcomeTemplate !== 'Welcome {user} to {server}!'
-                            ? welcomeMessage
-                            : '';
-                        const cardContent = [
-                            welcomeConfig.welcomePing && !customCaption.includes(user.id) ? user.toString() : '',
-                            customCaption,
-                        ].filter(Boolean).join(' ').slice(0, 2000);
                         await channel.send({
-                            content: cardContent || undefined,
                             files: [new AttachmentBuilder(card, { name: 'welcome.png' })],
-                            allowedMentions: { parse: [], users: welcomeConfig.welcomePing ? [user.id] : [] },
+                            allowedMentions: { parse: [] },
                         });
-                        cardSent = true;
                     } catch (error) {
                         logger.warn(`Could not send welcome card in guild ${guild.id}: ${error.message}`);
                     }
-                }
-
-                if (!cardSent && !canEmbed) {
-                    await channel.send({
-                        content: messageContent || welcomeMessage
-                    });
-                } else if (!cardSent) {
-                    const embed = new EmbedBuilder()
-                        .setColor(welcomeConfig.welcomeEmbed?.color || getColor('success'))
-                        .setTitle(embedTitle)
-                        .setDescription(welcomeMessage)
-                        .setThumbnail(user.displayAvatarURL())
-                        .addFields(
-                            { name: 'User', value: `${user.tag} (${user.id})`, inline: true },
-                            { name: 'Member Count', value: guild.memberCount.toString(), inline: true }
-                        )
-                        .setTimestamp()
-                        .setFooter({ text: embedFooter });
-                    
-                    if (welcomeConfig.welcomeImage) {
-                        embed.setImage(welcomeConfig.welcomeImage);
-                    } else if (welcomeConfig.welcomeEmbed?.image?.url) {
-                        embed.setImage(welcomeConfig.welcomeEmbed.image.url);
-                    }
-                    
-                    await channel.send({ 
-                        content: messageContent,
-                        embeds: [embed] 
-                    });
+                } else {
+                    logger.warn(`Cannot send welcome card in guild ${guild.id}: Attach Files permission is missing.`);
                 }
             }
         }
