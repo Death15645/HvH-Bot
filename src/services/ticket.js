@@ -10,7 +10,7 @@ import {
 } from 'discord.js';
 import { buildStandardLogEmbed, formatLogLine } from '../utils/logging/logEmbeds.js';
 import { getGuildConfig } from './config/guildConfig.js';
-import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser, incrementTicketCounter } from '../utils/database.js';
+import { getTicketData, saveTicketData, deleteTicketData, getOpenTicketCountForUser } from '../utils/database.js';
 import { logger } from '../utils/logger.js';
 import { createEmbed, errorEmbed } from '../utils/embeds.js';
 import { logTicketEvent } from '../utils/ticket/ticketLogging.js';
@@ -49,25 +49,16 @@ function rethrowTicketError(error, operation, userMessage, context = {}) {
 
 
 
-function buildTicketControlRow({ claimedBy = null } = {}) {
+function buildTicketControlRow() {
   return new ActionRowBuilder().addComponents(
-    new ButtonBuilder()
-      .setCustomId('ticket_claim')
-      .setLabel(claimedBy ? 'Claimed' : 'Claim')
-      .setStyle(claimedBy ? ButtonStyle.Secondary : ButtonStyle.Primary)
-      .setEmoji('🙋')
-      .setDisabled(!!claimedBy),
-    new ButtonBuilder()
-      .setCustomId('ticket_pin')
-      .setLabel('Pin')
-      .setStyle(ButtonStyle.Secondary)
-      .setEmoji('📌'),
-    new ButtonBuilder()
-      .setCustomId('ticket_close')
-      .setLabel('Close')
-      .setStyle(ButtonStyle.Danger)
-      .setEmoji('🔒'),
+    new ButtonBuilder().setCustomId('ticket_close').setLabel('Close').setStyle(ButtonStyle.Danger).setEmoji('🔒'),
+    new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete').setStyle(ButtonStyle.Danger).setEmoji('🗑️'),
   );
+}
+
+function isTicketMessage(message) {
+  const title = message.embeds?.[0]?.title;
+  return Boolean(title && (title.startsWith('Ticket #') || title.startsWith('Ticket • ')));
 }
 
 export const getUserTicketCount = wrapServiceBoundary(async function getUserTicketCount(guildId, userId) {
@@ -82,7 +73,7 @@ export const getUserTicketCount = wrapServiceBoundary(async function getUserTick
 export async function createTicket(guild, member, categoryId, reason = 'No reason provided', priority = 'none') {
   try {
     const config = await getGuildConfig(guild.client, guild.id);
-    const ticketConfig = config.tickets || {};
+
     
     const maxTicketsPerUser = config.maxTicketsPerUser ?? 3;
     const currentTicketCount = await getUserTicketCount(guild.id, member.id);
@@ -116,17 +107,13 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       });
     }
     
-    const ticketNumber = await getNextTicketNumber(guild.id);
-    
-    let channelName = `ticket-${ticketNumber}`;
-    
-    if (priority !== 'none') {
-      const priorityInfo = PRIORITY_MAP[priority];
-      if (priorityInfo) {
-        channelName = `${priorityInfo.emoji} ${channelName}`;
-      }
+    const username = member.user?.username || member.displayName || member.id;
+    const safeUsername = String(username).toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || member.id;
+    let channelName = `ticket-${safeUsername}`.slice(0, 100);
+    if (priority !== 'none' && PRIORITY_MAP[priority]) {
+      channelName = `${PRIORITY_MAP[priority].emoji} ${channelName}`.slice(0, 100);
     }
-    
+
     const channel = await guild.channels.create({
       name: channelName,
       type: ChannelType.GuildText,
@@ -173,8 +160,8 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     const priorityInfo = PRIORITY_MAP[priority] || PRIORITY_MAP.none;
     
     const embed = createEmbed({
-      title: `Ticket #${ticketNumber}`,
-      description: `${member.toString()}, thanks for creating a ticket!\n\n**Reason:** ${reason}\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
+      title: `Ticket • ${username}`,
+      description: `${member.toString()}, thanks for creating a ticket!\n\n**Priority:** ${priorityInfo.emoji} ${priorityInfo.label}`,
       color: priorityInfo.color,
       fields: [
         { name: 'Status', value: '🟢 Open', inline: true },
@@ -185,31 +172,16 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
     
     const row = buildTicketControlRow();
     
-    if (ticketConfig.enablePriority) {
-      row.addComponents(
-        new ButtonBuilder()
-          .setCustomId('ticket_priority:low')
-          .setLabel('Low')
-          .setStyle(ButtonStyle.Secondary)
-          .setEmoji('🔵'),
-        new ButtonBuilder()
-          .setCustomId('ticket_priority:high')
-          .setLabel('High')
-          .setStyle(ButtonStyle.Danger)
-          .setEmoji('🔴')
-      );
-    }
-    
     const staffMention = config.ticketStaffRoleId ? ` <@&${config.ticketStaffRoleId}>` : '';
     const messageContent = `${member.toString()}${staffMention}`;
     
-    const ticketMessage = await channel.send({ 
+    await channel.send({ 
       content: messageContent,
       embeds: [embed],
       components: [row] 
     });
 
-    await ticketMessage.pin().catch(() => {});
+
     
     await logTicketEvent({
       client: guild.client,
@@ -217,7 +189,7 @@ export async function createTicket(guild, member, categoryId, reason = 'No reaso
       event: {
         type: 'open',
         ticketId: channel.id,
-        ticketNumber: ticketNumber,
+        ticketNumber: channel.id,
         userId: member.id,
         executorId: member.id,
         reason: reason,
@@ -274,7 +246,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
         if (ticketCreator) {
           const dmEmbed = createEmbed({
             title: '🎫 Your Ticket Has Been Closed',
-            description: `Your ticket **${channel.name}** has been closed.\n\n**Reason:** ${reason}\n**Closed by:** ${closer.tag}\n**Closed at:** <t:${Math.floor(Date.now() / 1000)}:F>\n\nThank you for using our support system! If you have any further questions, feel free to create a new ticket.`,
+            description: `Your ticket **${channel.name}** has been closed.\n\n**Closed by:** ${closer.tag}\n**Closed at:** <t:${Math.floor(Date.now() / 1000)}:F>\n\nThank you for using our support system! If you have any further questions, feel free to create a new ticket.`,
             color: '#e74c3c',
             footer: { text: `Ticket ID: ${ticketData.id}` }
           });
@@ -345,8 +317,7 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      isTicketMessage(m)
     );
     
     if (ticketMessage) {
@@ -373,24 +344,15 @@ components: []
     
     const closeEmbed = createEmbed({
       title: 'Ticket Closed',
-      description: `This ticket has been closed by ${closer}.\n**Reason:** ${reason}${dmOnClose ? '\n\n📩 A DM has been sent to the ticket creator.' : ''}`,
+      description: `This ticket has been closed by ${closer}.${dmOnClose ? '\n\n📩 A DM has been sent to the ticket creator.' : ''}`,
       color: '#e74c3c',
       footer: { text: `Ticket ID: ${ticketData.id}` }
     });
     
     const controlRow = new ActionRowBuilder().addComponents(
-      new ButtonBuilder()
-        .setCustomId('ticket_reopen')
-        .setLabel('Reopen Ticket')
-        .setStyle(ButtonStyle.Success)
-        .setEmoji('🔓'),
-      new ButtonBuilder()
-        .setCustomId('ticket_delete')
-        .setLabel('Delete Ticket')
-        .setStyle(ButtonStyle.Danger)
-        .setEmoji('🗑️')
+      new ButtonBuilder().setCustomId('ticket_delete').setLabel('Delete').setStyle(ButtonStyle.Danger).setEmoji('🗑️')
     );
-    
+
     await channel.send({ embeds: [closeEmbed], components: [controlRow] });
     
     await logTicketEvent({
@@ -438,8 +400,7 @@ export async function claimTicket(channel, claimer) {
     
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      isTicketMessage(m)
     );
     
     if (ticketMessage) {
@@ -450,7 +411,7 @@ export async function claimTicket(channel, claimer) {
         claimedField.value = claimer.toString();
       }
       
-      const row = buildTicketControlRow({ claimedBy: claimer.id });
+      const row = buildTicketControlRow();
       
       await ticketMessage.edit({ 
         embeds: [embed],
@@ -564,8 +525,7 @@ export async function reopenTicket(channel, reopener) {
     
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      isTicketMessage(m)
     );
     
     if (ticketMessage) {
@@ -576,7 +536,7 @@ export async function reopenTicket(channel, reopener) {
         statusField.value = '🟢 Open';
       }
       
-      const row = buildTicketControlRow({ claimedBy: ticketData.claimedBy });
+      const row = buildTicketControlRow();
       
       await ticketMessage.edit({ 
         embeds: [embed],
@@ -886,8 +846,7 @@ export async function unclaimTicket(channel, unclaimer) {
     
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      isTicketMessage(m)
     );
     
     if (ticketMessage) {
@@ -954,10 +913,6 @@ export async function unclaimTicket(channel, unclaimer) {
   }
 }
 
-async function getNextTicketNumber(guildId) {
-  return await incrementTicketCounter(guildId);
-}
-
 export async function updateTicketPriority(channel, priority, updater) {
   try {
     const ticketData = requireTicket(await getTicketData(channel.guild.id, channel.id), channel);
@@ -996,8 +951,7 @@ export async function updateTicketPriority(channel, priority, updater) {
     
     const messages = await channel.messages.fetch();
     const ticketMessage = messages.find(m => 
-      m.embeds.length > 0 && 
-      m.embeds[0].title?.startsWith('Ticket #')
+      isTicketMessage(m)
     );
     
     if (ticketMessage) {

@@ -10,13 +10,7 @@ export default {
     data: new SlashCommandBuilder()
         .setName("close")
         .setDescription("Closes the current ticket.")
-        .setDMPermission(false)
-        .addStringOption((option) =>
-            option
-                .setName("reason")
-                .setDescription("The reason for closing the ticket.")
-                .setRequired(false),
-        ),
+        .setDMPermission(false),
 
     async execute(interaction, guildConfig, client) {
         const deferred = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
@@ -33,11 +27,7 @@ export default {
             return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the `Manage Channels` permission, the configured `Ticket Staff Role`, or be the ticket creator to close this ticket.' });
         }
 
-        const reason =
-            interaction.options?.getString("reason") ||
-            "Closed via command without a specific reason.";
-
-        await closeTicket(interaction.channel, interaction.user, reason);
+        await closeTicket(interaction.channel, interaction.user);
 
         await InteractionHelper.safeEditReply(interaction, {
             embeds: [
@@ -54,7 +44,6 @@ export default {
             channelId: interaction.channel.id,
             channelName: interaction.channel.name,
             guildId: interaction.guildId,
-            reason: reason,
             commandName: 'close'
         });
     },
