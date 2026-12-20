@@ -4,7 +4,6 @@ import { logger } from '../../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../../utils/errorHandler.js';
 import { saveGiveaway } from '../../utils/giveaways.js';
 import { 
-    parseDuration, 
     validatePrize, 
     validateWinnerCount,
     createGiveawayEmbed, 
@@ -22,14 +21,6 @@ export default {
     data: new SlashCommandBuilder()
         .setName("gcreate")
         .setDescription("Starts a new giveaway in a specified channel.")
-        .addStringOption((option) =>
-            option
-                .setName("duration")
-                .setDescription(
-                    "How long the giveaway should last (e.g., 1h, 30m, 5d).",
-                )
-                .setRequired(true),
-        )
         .addIntegerOption((option) =>
             option
                 .setName("winners")
@@ -77,12 +68,10 @@ export default {
 
         logger.info(`Giveaway creation started by ${interaction.user.tag} in guild ${interaction.guildId}`);
 
-        const durationString = interaction.options.getString("duration");
         const winnerCount = interaction.options.getInteger("winners");
         const prize = interaction.options.getString("prize");
         const targetChannel = interaction.options.getChannel("channel") || interaction.channel;
 
-        const durationMs = parseDuration(durationString);
         validateWinnerCount(winnerCount);
         const prizeName = validatePrize(prize);
 
@@ -95,7 +84,6 @@ export default {
             );
         }
 
-        const endTime = Date.now() + durationMs;
 
         const initialGiveawayData = {
             messageId: "placeholder",
@@ -103,8 +91,6 @@ export default {
             guildId: interaction.guildId,
             prize: prizeName,
             hostId: interaction.user.id,
-            endTime: endTime,
-            endsAt: endTime,
             winnerCount: winnerCount,
             participants: [],
             isEnded: false,
@@ -116,7 +102,6 @@ export default {
         const row = createGiveawayButtons(false);
 
         const giveawayMessage = await targetChannel.send({
-            content: "🎉 **NEW GIVEAWAY** 🎉",
             embeds: [embed],
             components: [row],
         });
@@ -153,11 +138,6 @@ export default {
                             inline: true
                         },
                         {
-                            name: 'Duration',
-                            value: durationString,
-                            inline: true
-                        },
-                        {
                             name: 'Channel',
                             value: targetChannel.toString(),
                             inline: true
@@ -175,7 +155,7 @@ export default {
             embeds: [
                 successEmbed(
                     `Giveaway Started! 🎉`,
-                    `A new giveaway for **${prizeName}** has been started in ${targetChannel} and will end in **${durationString}**.`,
+                    `A new giveaway for **${prizeName}** has been started in ${targetChannel}. Use /gend to end it.`,
                 ),
             ],
             flags: MessageFlags.Ephemeral,

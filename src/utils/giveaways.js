@@ -133,8 +133,7 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
 
 export function isGiveawayEnded(giveaway) {
     if (!giveaway) return true;
-    const endTime = giveaway.endsAt || giveaway.endTime;
-    return Date.now() > endTime;
+    return Boolean(giveaway.ended || giveaway.isEnded);
 }
 
 export function pickWinners(entrants, count) {
@@ -181,11 +180,8 @@ export function giveawayButtons(ended = false) {
                 new ButtonBuilder()
                     .setCustomId('giveaway_join')
                     .setLabel('🎉 Join')
-                    .setStyle(ButtonStyle.Primary),
-                new ButtonBuilder()
-                    .setCustomId('giveaway_end')
-                    .setLabel('🛑 End')
-                    .setStyle(ButtonStyle.Danger)
+                    .setStyle(ButtonStyle.Primary)
+
             );
         }
         return row;

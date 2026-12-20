@@ -4,7 +4,6 @@ import { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlag
 import { logger } from '../utils/logger.js';
 import { TitanBotError, ErrorTypes } from '../utils/errorHandler.js';
 import { getColor, botConfig } from '../config/bot.js';
-import { getEndedGiveaways, markGiveawayEnded } from '../utils/database.js';
 import { checkRateLimit, getRateLimitStatus } from '../utils/rateLimiter.js';
 import { logEvent, EVENT_TYPES } from './loggingService.js';
 
@@ -13,86 +12,6 @@ const GIVEAWAY_INTERACTION_COOLDOWN = 1000;
 
 function getGiveawayInteractionKey(userId, giveawayId) {
     return `giveaway:${userId}:${giveawayId}`;
-}
-
-export function parseDuration(durationString) {
-    if (!durationString || typeof durationString !== 'string') {
-        throw new TitanBotError(
-            'Invalid duration format provided',
-            ErrorTypes.VALIDATION,
-            'Please provide a valid duration (e.g., 1h, 30m, 5d, 10s).',
-            { durationString }
-        );
-    }
-
-    const regex = /^(\d+)([hmds])$/i;
-    const match = durationString.trim().match(regex);
-
-    if (!match) {
-        throw new TitanBotError(
-            `Invalid duration format: ${durationString}`,
-            ErrorTypes.VALIDATION,
-            'Invalid duration format. Use: 1h, 30m, 5d, 10s (min: 10s, max: 30d)',
-            { input: durationString }
-        );
-    }
-
-    const amount = parseInt(match[1], 10);
-    const unit = match[2].toLowerCase();
-
-    if (amount <= 0 || amount > 999) {
-        throw new TitanBotError(
-            `Duration amount out of range: ${amount}`,
-            ErrorTypes.VALIDATION,
-            'Duration amount must be between 1 and 999.',
-            { amount, unit }
-        );
-    }
-
-    let ms = 0;
-    switch (unit) {
-        case 's':
-            ms = amount * 1000;
-            break;
-        case 'm':
-            ms = amount * 60 * 1000;
-            break;
-        case 'h':
-            ms = amount * 60 * 60 * 1000;
-            break;
-        case 'd':
-            ms = amount * 24 * 60 * 60 * 1000;
-            break;
-        default:
-            throw new TitanBotError(
-                `Unknown duration unit: ${unit}`,
-                ErrorTypes.VALIDATION,
-                'Please use s (seconds), m (minutes), h (hours), or d (days).',
-                { unit }
-            );
-    }
-
-    const maxDuration = GIVEAWAY_CONFIG.maximumDuration ?? 30 * 24 * 60 * 60 * 1000;
-    if (ms > maxDuration) {
-        throw new TitanBotError(
-            `Duration exceeds maximum: ${ms}ms > ${maxDuration}ms`,
-            ErrorTypes.VALIDATION,
-            `Maximum duration is ${Math.floor(maxDuration / (24 * 60 * 60 * 1000))} days.`,
-            { requestedMs: ms, maxMs: maxDuration }
-        );
-    }
-
-    const minDuration = GIVEAWAY_CONFIG.minimumDuration ?? 10 * 1000;
-    if (ms < minDuration) {
-        throw new TitanBotError(
-            `Duration below minimum: ${ms}ms < ${minDuration}ms`,
-            ErrorTypes.VALIDATION,
-            `Minimum duration is ${Math.ceil(minDuration / 1000)} seconds.`,
-            { requestedMs: ms, minMs: minDuration }
-        );
-    }
-
-    return ms;
 }
 
 export function validatePrize(prize) {
@@ -153,9 +72,6 @@ export function createGiveawayEmbed(giveaway, status, winners = []) {
                 ? winners.map(id => `<@${id}>`).join(', ')
                 : 'No valid entries';
             embed.addFields({ name: '🎯 Winners', value: winnerDisplay, inline: false });
-        } else {
-            const endTime = giveaway.endsAt || giveaway.endTime;
-            embed.addFields({ name: '⏰ Ends', value: `<t:${Math.floor(endTime / 1000)}:R>`, inline: false });
         }
 
         embed.setTimestamp();
@@ -195,12 +111,7 @@ export function createGiveawayButtons(ended = false) {
                     .setCustomId('giveaway_join')
                     .setLabel('🎉 Join')
                     .setStyle(ButtonStyle.Primary)
-                    .setDisabled(false),
-                new ButtonBuilder()
-                    .setCustomId('giveaway_end')
-                    .setLabel('🛑 End')
-                    .setStyle(ButtonStyle.Danger)
-                    .setDisabled(false)
+
             );
         }
 
@@ -322,116 +233,4 @@ export async function endGiveaway(client, giveaway, guildId, endedBy) {
             { error: error.message, giveawayId: giveaway?.messageId }
         );
     }
-}
-
-export async function checkGiveaways(client) {
-  try {
-    if (!client.db) {
-      logger.warn('Database not available for giveaway check');
-      return;
-    }
-
-    const endedGiveaways = await getEndedGiveaways(client);
-    
-    if (endedGiveaways.length === 0) {
-      return;
-    }
-
-    logger.info(`Processing ${endedGiveaways.length} ended giveaways`);
-
-    for (const giveawayRecord of endedGiveaways) {
-      try {
-        const { id: giveawayId, guild_id: guildId, message_id: messageId, data: giveawayData } = giveawayRecord;
-        const giveaway = typeof giveawayData === 'string' ? JSON.parse(giveawayData) : giveawayData;
-
-        const guild = client.guilds.cache.get(guildId);
-        if (!guild) {
-          logger.debug(`Guild ${guildId} not found, skipping giveaway ${messageId}`);
-          continue;
-        }
-
-        const channel = await guild.channels.fetch(giveaway.channelId).catch(() => null);
-        if (!channel) {
-          logger.debug(`Channel ${giveaway.channelId} not found for giveaway ${messageId}`);
-          continue;
-        }
-
-        const message = await channel.messages.fetch(messageId).catch(() => null);
-        if (!message) {
-          logger.debug(`Message ${messageId} not found for giveaway in channel ${giveaway.channelId}`);
-          continue;
-        }
-
-        const participants = giveaway.participants || [];
-        const winners = selectWinners(participants, giveaway.winnerCount || 1);
-
-        const winnerMentions = winners.length > 0
-          ? winners.map(id => `<@${id}>`).join(', ')
-          : 'No valid entries!';
-
-        const endedEmbed = createGiveawayEmbed(giveaway, 'ended', winners);
-
-        await message.edit({
-          embeds: [endedEmbed],
-          components: [createGiveawayButtons(true)]
-        });
-
-        giveaway.ended = true;
-        giveaway.isEnded = true;
-        giveaway.winnerIds = winners;
-        giveaway.endedAt = new Date().toISOString();
-
-        const markedSuccess = await markGiveawayEnded(client, giveawayId, giveaway);
-        if (!markedSuccess) {
-          logger.warn(`Failed to mark giveaway ${messageId} as ended in database`);
-        }
-
-        if (winners.length > 0) {
-          const winnerAnnouncement = `🎉 Congratulations ${winnerMentions}! You won the **${giveaway.prize || 'giveaway'}**! Please contact <@${giveaway.hostId}> to claim your prize.`;
-          const winnerPingMsg = await channel.send({ content: winnerAnnouncement });
-          giveaway.winnerPingMessageId = winnerPingMsg.id;
-          await markGiveawayEnded(client, giveawayId, giveaway);
-
-          try {
-            await logEvent({
-              client,
-              guildId,
-              eventType: EVENT_TYPES.GIVEAWAY_WINNER,
-              data: {
-                description: `Giveaway ended with ${winners.length} winner(s)`,
-                channelId: channel.id,
-                fields: [
-                  {
-                    name: '🎁 Prize',
-                    value: giveaway.prize || 'Mystery Prize!',
-                    inline: true
-                  },
-                  {
-                    name: '🏆 Winners',
-                    value: winners.map(id => `<@${id}>`).join(', '),
-                    inline: false
-                  },
-                  {
-                    name: '👥 Entries',
-                    value: participants.length.toString(),
-                    inline: true
-                  }
-                ]
-              }
-            });
-          } catch (error) {
-            logger.debug('Error logging giveaway winner:', error);
-          }
-        } else {
-          await channel.send({ content: `The giveaway for **${giveaway.prize}** has ended with no valid entries.` });
-        }
-
-        logger.info(`Ended giveaway ${messageId} in guild ${guildId}`);
-      } catch (error) {
-        logger.error(`Error processing giveaway:`, error);
-      }
-    }
-  } catch (error) {
-    logger.error('Error checking giveaways:', error);
-  }
 }

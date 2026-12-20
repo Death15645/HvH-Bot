@@ -271,19 +271,10 @@ export async function registerGuildCommands(client, guildId, clientId, commands 
     const allCommands = commands ?? collectCommandPayloads(client).commands;
     const guildCommands = prepareCommandsForRegistration(allCommands).guild;
 
-    for (const command of guildCommands) {
-        // Guild commands do not use global installation or DM contexts.
-        const { name, description, options, default_member_permissions, type, nsfw,
-            name_localizations, description_localizations } = command;
-        try {
-            await client.rest.post(`/applications/${clientId}/guilds/${guildId}/commands`, {
-                body: { name, description, options, default_member_permissions, type, nsfw,
-                    name_localizations, description_localizations },
-            });
-        } catch (error) {
-            logger.error(`Could not register /${name} in guild ${guildId}:`, error);
-        }
-    }
+    const body = guildCommands.map(({ name, description, options, default_member_permissions, type, nsfw,
+      name_localizations, description_localizations }) => ({ name, description, options,
+      default_member_permissions, type, nsfw, name_localizations, description_localizations }));
+    await client.rest.put(`/applications/${clientId}/guilds/${guildId}/commands`, { body });
 }
 
 export async function registerCommands(client, options = {}) {
