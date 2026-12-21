@@ -6,7 +6,7 @@ import { getTicketData } from '../database.js';
 
 export async function getTicketPermissionContext({ client, interaction }) {
   const guildId = interaction.guildId;
-  const channelId = interaction.channelId;
+  const channelId = interaction.channelId || interaction.channel?.id;
 
   const [config, ticketData] = await Promise.all([
     getGuildConfig(client, guildId),

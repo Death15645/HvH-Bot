@@ -15,7 +15,6 @@ export default {
     .addUserOption(o => o.setName('user').setDescription('Recipient for a single DM'))
     .addStringOption(o => o.setName('audience').setDescription('Send to one user or opted-in members')
       .addChoices({ name: 'One user', value: 'user' }, { name: 'Opted-in members', value: 'subscribers' }))
-    .addBooleanOption(o => o.setName('anonymous').setDescription('Hide your name in a single DM'))
     .addAttachmentOption(o => o.setName('thumbnail').setDescription('Small image in the embed corner'))
     .addAttachmentOption(o => o.setName('image').setDescription('Large image in the embed'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers).setDMPermission(false),
@@ -36,9 +35,7 @@ export default {
     if (!message || message.length > 2000) return fail(ErrorTypes.VALIDATION, 'Enter up to 2,000 characters.');
     if (audience === 'user') {
       if (!user || user.bot) return fail(ErrorTypes.VALIDATION, 'Choose a human user.');
-      const anonymous = interaction.options.getBoolean?.('anonymous') || false;
       const embed = new EmbedBuilder().setColor(interaction.guild.members.me?.roles?.highest?.color || 0x00bfff)
-        .setTitle(anonymous ? 'Message from the Staff Team' : 'Message from ' + interaction.user.tag)
         .setDescription(message);
       const files = attachEmbedImages(embed, thumbnail, image);
       await user.send({ embeds: [embed], ...(files.length ? { files } : {}), allowedMentions: { parse: [] } }).catch(error => {

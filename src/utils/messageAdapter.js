@@ -68,6 +68,7 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
     },
 
     channel: message.channel,
+    channelId: message.channel?.id,
     guild: message.guild,
     guildId: message.guild?.id,
     inGuild: () => Boolean(message.guild),

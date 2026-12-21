@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, EmbedBuilder } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { logEvent } from '../../utils/moderation.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -53,6 +53,12 @@ export default {
     if (files.length) payload.files = files;
     const preview = inviteCode ? await buildInvitePreview(client, inviteCode) : null;
     if (preview) (payload.embeds ||= []).push(preview);
+    if (preview) {
+      payload.components = [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Join Server')
+          .setURL('https://discord.gg/' + inviteCode)
+      )];
+    }
     const sent = await channel.send({ ...payload, allowedMentions: { parse: ping ? ['everyone'] : [] } });
     await logEvent({ client, guild: interaction.guild, event: {
       action: 'Bot Message Sent', target: channel.id, executor: interaction.user.id,
