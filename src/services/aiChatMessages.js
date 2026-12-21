@@ -1,5 +1,6 @@
 import { AiRequestError, splitAnswer } from './aiAnswers.js';
 import { answerForMember } from './aiCommandAccess.js';
+import { handleAiAction } from './aiCommandActions.js';
 import { isCommandEnabled } from './commandAccessService.js';
 import { getCommandPrefix, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { reactToAiMessage } from '../utils/messageReactions.js';
@@ -30,6 +31,10 @@ export async function handleAiChatMessage(message, client, guildConfig) {
     message.reply({ content: text, allowedMentions });
   if (!question) { await reply('Mention me with a question, or reply to one of my messages.'); return true; }
   try {
+    if (await handleAiAction({
+      client, guild: message.guild, member: message.member, channel: message.channel,
+      source: message, question, prefix, sendProposal: payload => message.reply(payload)
+    })) return true;
     const result = await answerForMember({
       client, guild: message.guild, member: message.member, guildConfig, question, prefix,
       context: referenced?.content || ''

@@ -1,6 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { AiRequestError, splitAnswer } from '../../services/aiAnswers.js';
 import { answerForMember } from '../../services/aiCommandAccess.js';
+import { handleAiAction } from '../../services/aiCommandActions.js';
 import { reactToAiMessage } from '../../utils/messageReactions.js';
 import { getCommandPrefix } from '../../config/bot.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
@@ -20,6 +21,11 @@ export default {
     if (!await InteractionHelper.safeDefer(interaction)) return;
     if (!interaction.guild) return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Use this command in a server.' });
     try {
+      if (await handleAiAction({
+        client, guild: interaction.guild, member: interaction.member, channel: interaction.channel,
+        source: interaction._responseCoordinator?.message, question, prefix,
+        sendProposal: payload => interaction.editReply(payload)
+      })) return;
       const result = await answerForMember({
         client, guild: interaction.guild, member: interaction.member, permissions: interaction.memberPermissions,
         guildConfig, question, prefix

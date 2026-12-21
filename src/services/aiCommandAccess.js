@@ -15,13 +15,20 @@ export function canViewCommandInfo(member, guild, fallbackPermissions = null) {
 
 export function isCommandInfoQuestion(value, client, prefix = '?') {
   const text = String(value || '').toLowerCase();
-  if (/\b(commands?|cmds?|subcommands?|slash commands?|command list|command syntax)\b/.test(text)) return true;
-  if (/(?:^|\s)\/[a-z][a-z0-9_-]*/.test(text)) return true;
+  if (/\b(?:your|bot(?:'s)?|server|moderation|available|all|slash)\s+(?:commands?|cmds?|subcommands?)\b|\b(?:command list|command syntax|list of commands)\b/.test(text)) return true;
+  if (/\b(?:list|show|explain|use|find|what are)\s+(?:the\s+)?(?:commands|cmds|subcommands)\b/.test(text)) return true;
   const tokens = text.match(/[a-z0-9_-]+/g) || [];
   const names = new Set([...(client?.commands?.values?.() || [])].map(c => c.data?.name).filter(Boolean));
+  if (text.split(/\s+/).some(t => t.startsWith('/') && names.has(t.slice(1).replace(/[^a-z0-9_-]+$/, '')))) return true;
   if (prefix && text.split(/\s+/).some(t => t.startsWith(prefix.toLowerCase()) && names.has(t.slice(prefix.length)))) return true;
-  const intent = /\b(how|what|explain|list|show|use|usage|works?|help|tell|describe|guide)\b/.test(text);
-  return (intent && tokens.some(t => names.has(t))) || (tokens.length === 1 && names.has(tokens[0])) ||
+  const named = tokens.some((token, index) => {
+    if (!names.has(token)) return false;
+    const before = tokens.slice(Math.max(0, index - 3), index).join(' ');
+    const after = tokens.slice(index + 1, index + 3).join(' ');
+    return /(?:use|using|explain|syntax for|usage of|details of|command)\s*$/.test(before) ||
+      (/(?:what does|how does|how do)\s*$/.test(before) && /^(?:work|works|do|function)/.test(after));
+  });
+  return named || (tokens.length === 1 && names.has(tokens[0])) ||
     /\bwhat (?:can|does) (?:you|this bot|the bot) do\b/.test(text);
 }
 
@@ -39,12 +46,12 @@ export async function answerForMember({ client, guild, member, permissions, guil
   const safeContext = !allowed && isCommandInfoQuestion(context, client, prefix) ? '' : context;
   const text = await askAi({
     guildId: guild.id, userId: member?.id || permissions?.userId || 'unknown', question,
-    context: safeContext, allowCommandInfo: allowed && commandInfo,
-    botKnowledge: allowed && commandInfo
+    context: safeContext, allowCommandInfo: allowed,
+    botKnowledge: allowed
       ? buildBotKnowledge(client, question, { prefix, context: safeContext, guildConfig, guild }) : ''
   });
-  if (!commandInfo && isCommandInfoQuestion(text, client, prefix)) {
-    return { text: allowed ? '🔒 Please ask directly about the command so I can explain it accurately.' : COMMAND_INFO_DENIED, denied: !allowed };
-  }
+  if (!allowed && /(?:^|\s)\/[a-z][a-z0-9_-]*/i.test(text) &&
+      [...(client?.commands?.keys?.() || [])].some(name => new RegExp('(?:^|\\s)/' + name + '(?:\\b|$)', 'i').test(text)))
+    return { text: COMMAND_INFO_DENIED, denied: true };
   return { text };
 }
