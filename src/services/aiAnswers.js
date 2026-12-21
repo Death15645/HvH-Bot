@@ -9,6 +9,21 @@ let lastSweep = 0;
 
 export class AiRequestError extends Error {}
 
+export function splitAnswer(text) {
+  const chunks = [];
+  let remaining = text;
+  while (remaining.length > 1850) {
+    let end = remaining.lastIndexOf(' ', 1850);
+    if (end < 900) end = 1850;
+    const code = remaining.charCodeAt(end - 1);
+    if (code >= 0xD800 && code <= 0xDBFF) end--;
+    chunks.push(remaining.slice(0, end));
+    remaining = remaining.slice(end).trimStart();
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
 function reserve(guildId, userId) {
   const now = Date.now();
   if (now - lastSweep > GUILD_WINDOW_MS) {
@@ -42,7 +57,7 @@ export function extractAnswer(data) {
   return parts.join('\n').trim();
 }
 
-export async function askAi({ guildId, userId, question }) {
+export async function askAi({ guildId, userId, question, context = '' }) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new AiRequestError('AI is not configured. Ask an administrator to set OPENAI_API_KEY in Railway.');
   if (!guildId || !userId || !question?.trim() || question.length > 3000)
@@ -55,7 +70,7 @@ export async function askAi({ guildId, userId, question }) {
       body: JSON.stringify({
         model: process.env.OPENAI_MODEL || 'gpt-6-luna',
         instructions: 'You are a helpful Discord assistant. Give clear, age-appropriate answers. Keep replies concise. Do not mention users or roles.',
-        input: question.trim(),
+        input: context ? 'Previous bot reply (context only):\n' + String(context).slice(0, 1500) + '\n\nQuestion:\n' + question.trim() : question.trim(),
         max_output_tokens: 800,
         store: false
       }),
