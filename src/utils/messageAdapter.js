@@ -1,3 +1,4 @@
+import { resolveSubcommandAlias } from '../config/commands/commandAliases.js';
 // messageAdapter.js
 
 import { mapArgumentsToOptions } from './prefixParser.js';
@@ -82,27 +83,19 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
       getString: (name) => options.getString(name),
       getAttachment: (name) => {
         const files = [...message.attachments.values()];
-        return (name === 'image' && options.getString('thumbnail') ? files[1] : files[0]) || null;
+        const embedFormat = options.getString('format') === 'embed';
+        if (name === 'thumbnail') return (embedFormat ? files[0] : files[1]) || null;
+        return (embedFormat ? files[1] : files[0]) || null;
       },
       getUser: (name) => {
-        if (name === 'target' && replyTarget?.user) return replyTarget.user;
+        if ((name === 'target' || name === 'user') && replyTarget?.user) return replyTarget.user;
         const userId = options.getUser(name);
         if (!userId || !message.guild) return null;
 
         const mentionMatch = userId.match(/<@!?(\d+)>/);
         const id = mentionMatch ? mentionMatch[1] : userId;
 
-        const cachedMember = message.guild.members.cache.get(id);
-        if (cachedMember) {
-          return cachedMember.user;
-        }
-
-        return {
-          id,
-          username: 'Unknown',
-          bot: false,
-          tag: 'Unknown#0000',
-        };
+        return message.guild.members.cache.get(id)?.user || message.client?.users?.cache?.get(id) || null;
       },
       getMember: (name) => {
         if (name === 'target' && replyTarget?.member) return replyTarget.member;
@@ -121,7 +114,7 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
         const mentionMatch = channelId.match(/<#(\d+)>/);
         const id = mentionMatch ? mentionMatch[1] : channelId;
 
-        return message.guild.channels.fetch(id).catch(() => null);
+        return message.guild.channels.cache.get(id) || null;
       },
       getRole: (name) => {
         const roleId = options.getString(name);
@@ -130,7 +123,7 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
         const mentionMatch = roleId.match(/<@&(\d+)>/);
         const id = mentionMatch ? mentionMatch[1] : roleId;
 
-        return message.guild.roles.fetch(id).catch(() => null);
+        return message.guild.roles.cache.get(id) || null;
       },
       getInteger: (name) => options.getInteger(name),
       getBoolean: (name) => options.getBoolean(name),
@@ -231,9 +224,25 @@ export function supportsPrefixExecution(command) {
 
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
   let commandArgs = [...args];
+  const targetPattern = /^(?:<@!?\d+>|\d{17,20})$/;
+  if (command.data?.name === 'dm' && targetPattern.test(commandArgs[0] || '') && commandArgs.length > 1) {
+    commandArgs = [commandArgs.slice(1).join(' '), commandArgs[0]];
+  }
+  if (command.data?.name === 'say' && commandArgs.length) {
+    const parts = [...commandArgs];
+    const channel = /^<#\d+>$|^\d{17,20}$/.test(parts.at(-1)) ? parts.pop() : null;
+    const format = ['normal', 'embed'].includes(parts.at(-1)?.toLowerCase()) ? parts.pop().toLowerCase() : 'normal';
+    commandArgs = [parts.join(' '), format, ...(channel ? [channel] : [])];
+  }
   let replyTarget = null;
   const commandJson = getCommandJson(command.data);
   const firstOption = commandJson?.options?.find((option) => option.type !== 1 && option.type !== 2);
+  if (commandJson?.name === 'dm' && !targetPattern.test(commandArgs[1] || '')) {
+    const referenced = await getRepliedMessage(message);
+    if (referenced?.author && !referenced.author.bot) {
+      replyTarget = { user: referenced.author, member: referenced.member || null };
+    }
+  }
   const expectsUserTarget = firstOption?.type === 6;
   const suppliedTarget = commandArgs[0] && /^<@!?\d+>$|^\d{17,20}$/.test(commandArgs[0]);
 
@@ -259,6 +268,37 @@ export async function executePrefixCommand(command, message, args, client, prefi
     commandArgs[1] = parseTimeoutMinutes(commandArgs[1]);
   }
 
+
+  // Resolve Discord objects before the synchronous options getters run.
+  const defs = commandJson?.options || [];
+  let optionArgs = commandArgs;
+  let optionDefs = defs.filter(o => o.type !== 1 && o.type !== 2);
+  const group = defs.find(o => o.type === 2 && o.name === commandArgs[0]?.toLowerCase());
+  if (group) {
+    optionDefs = group.options?.find(o => o.name === commandArgs[1]?.toLowerCase())?.options || [];
+    optionArgs = commandArgs.slice(2);
+  } else if (defs.some(o => o.type === 1)) {
+    optionDefs = defs.find(o => o.type === 1 && o.name === resolveSubcommandAlias(commandArgs[0] || ''))?.options || [];
+    optionArgs = commandArgs.slice(1);
+  }
+  if (optionDefs.at(-1)?.type === 3 && optionArgs.length > optionDefs.length) {
+    const last = optionDefs.length - 1;
+    const merged = optionArgs.slice(last).join(' ');
+    commandArgs = [...commandArgs.slice(0, commandArgs.length - optionArgs.length + last), merged];
+    optionArgs = [...optionArgs.slice(0, last), merged];
+  }
+  if (message.guild) await Promise.all(optionDefs.map(async (opt, index) => {
+    const value = optionArgs[index];
+    if (typeof value !== 'string') return;
+    const id = value.replace(/^<[@#!&]+|>$/g, '');
+    if (!/^\d{17,20}$/.test(id)) return;
+    if (opt.type === 6) {
+      await message.client.users.fetch(id).catch(() => null);
+      await message.guild.members.fetch(id).catch(() => null);
+    }
+    if (opt.type === 7) await message.guild.channels.fetch(id).catch(() => null);
+    if (opt.type === 8) await message.guild.roles.fetch(id).catch(() => null);
+  }));
   const mockInteraction = createMockInteraction(message, command.data, commandArgs, replyTarget);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();

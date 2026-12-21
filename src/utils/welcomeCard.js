@@ -53,7 +53,6 @@ export function renderWelcomeCard({ username, serverName, memberCount, avatar = 
       <clipPath id="avatarClip"><circle cx="320" cy="129" r="53"/></clipPath>
     </defs>
     <rect x="3" y="3" width="634" height="294" rx="38" fill="url(#panel)" stroke="url(#border)" stroke-width="4"/>
-    <path d="M 37 9 Q 8 18 8 46 L 8 254 Q 8 280 32 289" fill="none" stroke="#00d9f3" stroke-width="5" stroke-linecap="round"/>
     <rect x="169" y="18" width="302" height="36" rx="18" fill="#19252f"/>
     <text x="320" y="42" text-anchor="middle" font-family="DejaVu Sans" font-size="17" font-weight="bold" fill="#cbd7e5">MEMBER #${escapeXml(number)}</text>
     <circle cx="320" cy="129" r="58" fill="url(#border)"/>

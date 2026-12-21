@@ -5,7 +5,7 @@ import { logger } from '../../utils/logger.js';
 
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 export default {
-    slashOnly: true,
+
     data: new SlashCommandBuilder()
         .setName('wipedata')
         .setDescription('Delete all your personal data from the bot (irreversible)'),
@@ -25,7 +25,11 @@ export default {
 
         const embed = warningEmbed('Wipe All Data', warningMessage);
 
-        const confirmButtons = getConfirmationButtons('wipedata');
+    const confirmButtons = getConfirmationButtons('wipedata');
+        if (interaction._isPrefixCommand) {
+          confirmButtons.components[0].setCustomId('wipedata_yes:' + interaction.user.id);
+          confirmButtons.components[1].setCustomId('wipedata_no:' + interaction.user.id);
+        }
 
         await InteractionHelper.safeReply(interaction, {
             embeds: [embed],

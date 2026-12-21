@@ -16,6 +16,11 @@ import {
 const wipedataConfirmHandler = {
   name: 'wipedata_yes',
   async execute(interaction, client) {
+    const ownerId = interaction.customId?.split(':')[1];
+    if (ownerId && ownerId !== interaction.user.id) {
+      return interaction.reply({ content: 'Only the requester can use these controls.', flags: MessageFlags.Ephemeral });
+    }
+    if (ownerId) await interaction.message?.edit({ components: [] }).catch(() => {});
     try {
       const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       if (!deferSuccess) return;
@@ -140,6 +145,10 @@ const wipedataConfirmHandler = {
 const wipedataCancelHandler = {
   name: 'wipedata_no',
   async execute(interaction, client) {
+    const ownerId = interaction.customId?.split(':')[1];
+    if (ownerId && ownerId !== interaction.user.id) {
+      return interaction.reply({ content: 'Only the requester can use these controls.', flags: MessageFlags.Ephemeral });
+    }
     try {
       await interaction.update({
         embeds: [
