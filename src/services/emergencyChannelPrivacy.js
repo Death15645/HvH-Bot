@@ -5,6 +5,8 @@ const VIEW = PermissionFlagsBits.ViewChannel;
 const locks = new Map();
 const autoCache = new Map();
 const triggered = new Set();
+const massPingWindows = new Map();
+let lastWindowSweep = 0;
 const stateKey = id => 'emergency_channel_visibility:' + id;
 const autoKey = id => 'temp:autohide:' + id;
 
@@ -124,6 +126,7 @@ export function updateAutoHideConfig(client, guildId, update) {
     await save(client, autoKey(guildId), value);
     autoCache.set(guildId, { at: Date.now(), value });
     triggered.delete(guildId);
+    clearMassPingWindows(guildId);
     return value;
   });
 }
@@ -137,6 +140,7 @@ export function unhideGuildChannels(guild, client, actor) {
       autoCache.set(guild.id, { at: Date.now(), value: disabled });
     }
     triggered.delete(guild.id);
+    clearMassPingWindows(guild.id);
     const state = normalizeState(await client.db.get(stateKey(guild.id)), guild.id);
     if (!state) return { nothingToRestore: true, restored: 0, failed: 0 };
     const channels = await channelsFor(guild);
@@ -255,12 +259,28 @@ async function handleAutoHideIncident(guild, client, userId, config, result) {
       'Please wait for the server owner or an authorized administrator to restore access.', allowedMentions: { parse: [] } });
   } catch (error) { logger.error('Could not publish AutoHide incident channel', error); }
 }
+function clearMassPingWindows(guildId) {
+  for (const key of massPingWindows.keys()) if (key.startsWith(guildId + ':')) massPingWindows.delete(key);
+}
 export async function checkAutoHide(message, client, previous = null) {
   if (!message.guild || !message.author || message.author.bot || triggered.has(message.guild.id)) return;
   // Discord's mention_everyone flag covers both @everyone and @here.
   if (!message.mentions?.everyone || previous?.mentions?.everyone) return;
   const config = await getAutoHideConfig(client, message.guild.id);
   if (!config.enabled || (config.bypassUserIds || []).includes(message.author.id)) return;
+  // Older configurations triggered immediately. New settings are per sender.
+  const threshold = config.massPingThreshold ?? 1;
+  const seconds = config.massPingSeconds ?? 10;
+  const now = Date.now();
+  if (now - lastWindowSweep > 60000) {
+    for (const [key, hits] of massPingWindows) if (now - hits[hits.length - 1] > 3600000) massPingWindows.delete(key);
+    lastWindowSweep = now;
+  }
+  const windowKey = message.guild.id + ':' + message.author.id;
+  const hits = (massPingWindows.get(windowKey) || []).filter(time => now - time < seconds * 1000);
+  hits.push(now);
+  massPingWindows.set(windowKey, hits);
+  if (hits.length < threshold) return;
   triggered.add(message.guild.id);
   try {
     // Recheck the setting under the same lock used by /unhide.
@@ -271,6 +291,7 @@ export async function checkAutoHide(message, client, previous = null) {
       await handleAutoHideIncident(message.guild, client, message.author.id, fresh, result);
       logger.warn('AutoHide activated in ' + message.guild.id + ', failed channels: ' + result.failed);
     });
+    clearMassPingWindows(message.guild.id);
   } catch (error) {
     triggered.delete(message.guild.id);
     throw error;
