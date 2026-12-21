@@ -1,3 +1,5 @@
+import { AI_EMOJI_PALETTE } from '../utils/aiEmojis.js';
+
 const GUILD_WINDOW_MS = 60_000;
 const GUILD_LIMIT = 20;
 const MAX_CONCURRENT = 3;
@@ -63,7 +65,7 @@ export async function askAi({ guildId, userId, question, context = '', botKnowle
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: process.env.OPENAI_MODEL || 'gpt-6-luna',
-        instructions: AI_INSTRUCTIONS +
+        instructions: AI_INSTRUCTIONS + ' Prefer fitting emojis from this palette when appropriate ' + AI_EMOJI_PALETTE +
           (allowCommandInfo ? '' : ' Do not provide this bot’s command names, syntax, options, or moderation command guidance. If asked, explain that command details require Administrator or Manage Server permission.') +
           (botKnowledge ? String.fromCharCode(10, 10) + botKnowledge : ''),
         input: context ? 'Previous bot reply (context only):\n' + String(context).slice(0, 1500) + '\n\nQuestion:\n' + question.trim() : question.trim(),
@@ -87,3 +89,4 @@ export async function askAi({ guildId, userId, question, context = '', botKnowle
     active--;
   }
 }
+

@@ -25,6 +25,7 @@ export default {
         client, guild: interaction.guild, member: interaction.member, permissions: interaction.memberPermissions,
         guildConfig, question, prefix
       });
+      if (interaction._isPrefixCommand) interaction._aiReactionText = result.text;
       const chunks = splitAnswer(result.text);
       const payload = content => ({ content, allowedMentions: { parse: [] } });
       const first = payload(chunks[0]);
@@ -43,7 +44,7 @@ export default {
       for (const chunk of chunks.slice(1)) await interaction.followUp(payload(chunk));
       if (!interaction._isPrefixCommand) {
         const reply = await interaction.fetchReply().catch(() => null);
-        await reactToAiMessage(reply);
+        await reactToAiMessage(reply, result.text);
       }
     } catch (error) {
       if (!(error instanceof AiRequestError)) throw error;

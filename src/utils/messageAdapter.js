@@ -340,7 +340,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
     });
   } finally {
     if (completed) {
-      if (commandJson?.name === 'ask') await reactToAiMessage(message);
+      if (commandJson?.name === 'ask') await reactToAiMessage(message, mockInteraction._aiReactionText);
       else await reactToCommandSuccess(message);
     }
   }

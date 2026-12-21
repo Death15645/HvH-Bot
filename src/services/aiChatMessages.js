@@ -42,7 +42,7 @@ export async function handleAiChatMessage(message, client, guildConfig) {
         await reply('🔒 Enable DMs from this server or use /ask for a private reply.').catch(() => {});
         return true;
       }
-      await reactToAiMessage(message);
+      await reactToAiMessage(message, result.text);
       return true;
     }
     if (result.denied) { await reply(result.text); return true; }
@@ -51,7 +51,7 @@ export async function handleAiChatMessage(message, client, guildConfig) {
     for (const chunk of chunks.slice(1)) {
       await message.channel.send({ content: chunk, allowedMentions: { parse: [] } });
     }
-    await reactToAiMessage(message);
+    await reactToAiMessage(message, result.text);
   } catch (error) {
     if (!(error instanceof AiRequestError)) logger.error('AI chat reply failed', error);
     await reply(error instanceof AiRequestError ? error.message : 'The AI could not reply. Please try again later.').catch(() => {});
