@@ -89,6 +89,7 @@ async function hideUnlocked(guild, client, actor) {
   let failed = 0;
   // Capture every channel before changing categories or synchronized channels.
   for (const channel of channels) {
+    if (channel.id === state.incidentChannelId) continue;
     try {
       const inherited = existing && channel.permissionsLocked && saved.get(channel.parentId);
       const plan = planHide(channel, guild, saved.get(channel.id) || inherited || null);
@@ -112,14 +113,14 @@ export async function getAutoHideConfig(client, guildId) {
   const cached = autoCache.get(guildId);
   if (cached && Date.now() - cached.at < 5000) return cached.value;
   requireDb(client);
-  const value = await client.db.get(autoKey(guildId)) || { enabled: false, threshold: 5, seconds: 10, bypassUserIds: [] };
+  const value = await client.db.get(autoKey(guildId)) || { enabled: false, threshold: 5, seconds: 10, bypassUserIds: [], clearRoles: false };
   autoCache.set(guildId, { at: Date.now(), value });
   return value;
 }
 export function updateAutoHideConfig(client, guildId, update) {
   return exclusive(guildId, async () => {
     requireDb(client);
-    const old = await client.db.get(autoKey(guildId)) || { enabled: false, threshold: 5, seconds: 10, bypassUserIds: [] };
+    const old = await client.db.get(autoKey(guildId)) || { enabled: false, threshold: 5, seconds: 10, bypassUserIds: [], clearRoles: false };
     const value = { ...old, ...update };
     await save(client, autoKey(guildId), value);
     autoCache.set(guildId, { at: Date.now(), value });
@@ -148,7 +149,7 @@ export function unhideGuildChannels(guild, client, actor) {
     const byId = new Map(channels.map(c => [c.id, c]));
     const ordered = [...state.channels].sort((a, b) =>
       Number(byId.get(b.id)?.type === ChannelType.GuildCategory) - Number(byId.get(a.id)?.type === ChannelType.GuildCategory));
-    let restored = 0, failed = 0;
+    let restored = 0, failed = 0, restoredRoles = 0, deletedIncident = false;
     for (const saved of ordered) {
       if (!saved.changes?.length) continue;
       try {
@@ -170,8 +171,33 @@ export function unhideGuildChannels(guild, client, actor) {
         restored++;
       } catch (error) { failed++; logger.error('Could not restore channel ' + saved.id, error); }
     }
+    // Restore only roles recorded before AutoHide removed them. Preserve roles added later.
+    if (state.punishment?.roleIds?.length) {
+      try {
+        const member = await guild.members.fetch(state.punishment.userId).catch(error => {
+          if (error.code === 10007) return null;
+          throw error;
+        });
+        if (member) {
+          const roles = state.punishment.roleIds.filter(id => guild.roles.cache.has(id) && !member.roles.cache.has(id));
+          if (roles.length) {
+            await member.roles.add(roles, 'Restore roles after AutoHide');
+            restoredRoles = roles.length;
+          }
+        }
+      } catch (error) { failed++; logger.error('Could not restore AutoHide roles', error); }
+    }
+    if (!failed && state.incidentChannelId) {
+      try {
+        const channel = await guild.channels.fetch(state.incidentChannelId, { force: true }).catch(error => {
+          if (error.code === 10003) return null;
+          throw error;
+        });
+        if (channel) { await channel.delete('AutoHide recovery: ' + actor); deletedIncident = true; }
+      } catch (error) { failed++; logger.error('Could not delete AutoHide incident channel', error); }
+    }
     if (!failed && !await client.db.delete(stateKey(guild.id))) throw new Error('Could not clear the saved snapshot.');
-    return { nothingToRestore: false, restored, failed };
+    return { nothingToRestore: false, restored, failed, restoredRoles, deletedIncident };
   });
 }
 export function protectNewChannel(channel, client) {
@@ -180,6 +206,7 @@ export function protectNewChannel(channel, client) {
     requireDb(client);
     const state = normalizeState(await client.db.get(stateKey(channel.guild.id)), channel.guild.id);
     if (!state) return;
+    if (channel.id === state.incidentChannelId) return;
     const index = state.channels.findIndex(c => c.id === channel.id);
     const inherited = channel.permissionsLocked && state.channels.find(c => c.id === channel.parentId);
     const plan = planHide(channel, channel.guild, index < 0 ? inherited || null : state.channels[index]);
@@ -204,6 +231,45 @@ function mentionKeys(message) {
   return new Set(keys);
 }
 let lastSweep = 0;
+async function handleAutoHideIncident(guild, client, userId, config, result) {
+  const key = stateKey(guild.id);
+  const state = normalizeState(await client.db.get(key), guild.id);
+  if (!state) return;
+  // A saved incident can survive a restart while the server is still hidden.
+  if (state.incidentChannelId) return;
+  let punishment = config.clearRoles ? 'Role clearing could not be applied.' : 'Role clearing is disabled.';
+  if (config.clearRoles) {
+    try {
+      const member = await guild.members.fetch(userId);
+      if (member.manageable && guild.members.me?.permissions.has(PermissionFlagsBits.ManageRoles)) {
+        const roles = [...member.roles.cache.values()].filter(role => role.id !== guild.id && !role.managed && role.editable);
+        if (roles.length) {
+          state.punishment = { userId, roleIds: roles.map(role => role.id) };
+          await save(client, key, state);
+          await member.roles.remove(state.punishment.roleIds, 'AutoHide mass-ping protection');
+          punishment = 'The user’s removable roles were cleared.';
+        } else punishment = 'The user had no removable roles.';
+      }
+    } catch (error) { logger.error('Could not clear AutoHide roles', error); }
+  }
+  try {
+    const botId = guild.members.me.id;
+    const channel = await guild.channels.create({
+      name: 'HvH Antinuke', type: ChannelType.GuildText,
+      permissionOverwrites: [
+        { id: guild.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
+          deny: [PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.CreatePrivateThreads] },
+        { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
+      ], reason: 'AutoHide mass-ping incident'
+    });
+    state.incidentChannelId = channel.id;
+    try { await save(client, key, state); }
+    catch (error) { await channel.delete('Could not save AutoHide incident').catch(() => {}); throw error; }
+    await channel.send({ content: 'Mass-ping activity was detected from <@' + userId + '>. ' + punishment + '\n' +
+      (result.failed ? 'Some channels could not be secured. An administrator should check the bot’s permissions. ' : 'Channel access has been restricted. ') +
+      'Please wait for the server owner or an authorized administrator to restore access.', allowedMentions: { parse: [] } });
+  } catch (error) { logger.error('Could not publish AutoHide incident channel', error); }
+}
 export async function checkAutoHide(message, client, previous = null) {
   if (!message.guild || !message.author || message.author.bot || triggered.has(message.guild.id)) return;
   const current = mentionKeys(message);
@@ -233,6 +299,7 @@ export async function checkAutoHide(message, client, previous = null) {
       const fresh = await client.db.get(autoKey(message.guild.id));
       if (!fresh?.enabled || (fresh.bypassUserIds || []).includes(message.author.id)) return;
       const result = await hideUnlocked(message.guild, client, 'AutoHide');
+      await handleAutoHideIncident(message.guild, client, message.author.id, fresh, result);
       logger.warn('AutoHide activated in ' + message.guild.id + ', failed channels: ' + result.failed);
     });
     clearWindows(message.guild.id);

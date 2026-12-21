@@ -48,7 +48,7 @@ export function renderWelcomeCard({ username, serverName, memberCount, avatar = 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="300" viewBox="0 0 640 300">
     <defs>
       <linearGradient id="border" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00e5f2"/><stop offset="1" stop-color="#159cff"/></linearGradient>
-      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#10212c"/><stop offset=".24" stop-color="#10161d"/><stop offset=".76" stop-color="#10161d"/><stop offset="1" stop-color="#10212c"/></linearGradient>
+      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#171c22"/><stop offset=".24" stop-color="#14181d"/><stop offset=".76" stop-color="#14181d"/><stop offset="1" stop-color="#171c22"/></linearGradient>
       <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="66" y1="280" x2="574" y2="280"><stop stop-color="#00dff0" stop-opacity="0"/><stop offset=".5" stop-color="#00dff0"/><stop offset="1" stop-color="#00dff0" stop-opacity="0"/></linearGradient>
       <clipPath id="avatarClip"><circle cx="320" cy="129" r="53"/></clipPath>
     </defs>

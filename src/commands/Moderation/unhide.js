@@ -16,8 +16,9 @@ export default {
       const result = await unhideGuildChannels(interaction.guild, client, interaction.user.id);
       if (result.nothingToRestore) return reply(warningEmbed('AutoHide Disarmed', 'There was no saved hide snapshot to restore.'));
       return reply((result.failed ? warningEmbed : successEmbed)('Channel Visibility Restored',
-        'Restored ' + result.restored + ' channel(s). AutoHide is disarmed.' +
-        (result.failed ? ' Failed: ' + result.failed + '. The snapshot is retained; retry /unhide.' : '')));
+        'Restored ' + result.restored + ' channel(s) and ' + result.restoredRoles + ' role(s). AutoHide is disarmed.' +
+        (result.deletedIncident ? ' The incident channel was deleted.' : '') +
+        (result.failed ? ' Recovery failures: ' + result.failed + '. The snapshot is retained; retry /unhide.' : '')));
     } catch (error) { return reply(errorEmbed('Could Not Restore Channels', error.message)); }
   }
 };

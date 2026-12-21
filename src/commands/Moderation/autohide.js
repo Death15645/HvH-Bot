@@ -7,6 +7,7 @@ export default {
     .addSubcommand(s => s.setName('enable').setDescription('Arm AutoHide')
       .addIntegerOption(o => o.setName('pings').setDescription('Mentions per sender to trigger').setRequired(true).setMinValue(1).setMaxValue(1000))
       .addIntegerOption(o => o.setName('seconds').setDescription('Time window in seconds').setRequired(true).setMinValue(1).setMaxValue(3600))
+      .addBooleanOption(o => o.setName('clear_roles').setDescription('Remove manageable roles from the sender until /unhide'))
       .addUserOption(o => o.setName('bypass').setDescription('User exempt from triggering AutoHide')))
     .addSubcommand(s => s.setName('disable').setDescription('Disarm AutoHide; use /unhide to restore channels'))
     .addSubcommand(s => s.setName('status').setDescription('Show AutoHide settings'))
@@ -27,13 +28,15 @@ export default {
       const bypass = new Set(config.bypassUserIds || []);
       if (action === 'status') return reply('AutoHide: ' + (config.enabled ? 'armed' : 'disarmed') +
         '\nThreshold: ' + config.threshold + ' mentions per sender in ' + config.seconds + ' seconds.' +
+        '\nClear roles: ' + (config.clearRoles ? 'Enabled' : 'Disabled') +
         '\nBypass: ' + ([...bypass].map(id => '<@' + id + '>').join(', ') || 'None'));
       if (action === 'enable') {
         const user = interaction.options.getUser('bypass');
         if (user) bypass.add(user.id);
         await updateAutoHideConfig(client, interaction.guildId, {
           enabled: true, threshold: interaction.options.getInteger('pings'),
-          seconds: interaction.options.getInteger('seconds'), bypassUserIds: [...bypass]
+          seconds: interaction.options.getInteger('seconds'), bypassUserIds: [...bypass],
+          clearRoles: interaction.options.getBoolean('clear_roles') ?? false
         });
         return reply('AutoHide armed. Use /unhide to restore channels and disarm it.');
       }

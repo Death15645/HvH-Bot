@@ -11,7 +11,7 @@ const MAX_COMMANDS = 100;
 const COMMAND_COUNT_WARN_THRESHOLD = 90;
 // Keep the welcome controls available in every server even when the global
 // command list reaches Discord's limit.
-const GUILD_COMMANDS = new Set(['welcome', 'greet', 'gcreate', 'gend', 'gdelete', 'greroll', 'glist']);
+const GUILD_COMMANDS = new Set(['welcome', 'greet', 'gcreate', 'gend', 'gdelete', 'greroll', 'glist', 'hide', 'unhide', 'autohide']);
 
 function getSubcommandInfo(commandData) {
     const subcommands = [];
@@ -275,6 +275,7 @@ export async function registerGuildCommands(client, guildId, clientId, commands 
       name_localizations, description_localizations }) => ({ name, description, options,
       default_member_permissions, type, nsfw, name_localizations, description_localizations }));
     await client.rest.put(`/applications/${clientId}/guilds/${guildId}/commands`, { body });
+    logger.info(`Registered ${body.length} per-server commands for ${guildId}`);
 }
 
 export async function registerCommands(client, options = {}) {
