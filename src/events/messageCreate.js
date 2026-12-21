@@ -13,6 +13,7 @@ import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abusePr
 import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { processAutomodMessage } from '../services/automodService.js';
+import { handleAiChatMessage } from '../services/aiChatMessages.js';
 
 export default {
   name: Events.MessageCreate,
@@ -27,7 +28,9 @@ export default {
       const automodProcessed = await processAutomodMessage(message, client);
       if (automodProcessed) return;
 
-      if (!isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) await handlePrefixCommand(message, client, roleConfig);
+      if (isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) return;
+      if (await handleAiChatMessage(message, client, roleConfig)) return;
+      await handlePrefixCommand(message, client, roleConfig);
 
     } catch (error) {
       logger.error('Error in messageCreate event:', error);
