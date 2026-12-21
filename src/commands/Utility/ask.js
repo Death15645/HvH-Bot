@@ -1,22 +1,9 @@
 import { SlashCommandBuilder } from 'discord.js';
-import { askAi, AiRequestError } from '../../services/aiAnswers.js';
+import { askAi, AiRequestError, splitAnswer } from '../../services/aiAnswers.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
-export function splitAnswer(text) {
-  const chunks = [];
-  let remaining = text;
-  while (remaining.length > 1850) {
-    let end = remaining.lastIndexOf(' ', 1850);
-    if (end < 900) end = 1850;
-    const code = remaining.charCodeAt(end - 1);
-    if (code >= 0xD800 && code <= 0xDBFF) end--;
-    chunks.push(remaining.slice(0, end));
-    remaining = remaining.slice(end).trimStart();
-  }
-  if (remaining) chunks.push(remaining);
-  return chunks;
-}
+export { splitAnswer };
 
 export default {
   data: new SlashCommandBuilder().setName('ask').setDescription('Ask AI a question in this channel')
