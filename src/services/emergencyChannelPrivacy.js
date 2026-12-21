@@ -4,7 +4,6 @@ import { logger } from '../utils/logger.js';
 const VIEW = PermissionFlagsBits.ViewChannel;
 const locks = new Map();
 const autoCache = new Map();
-const windows = new Map();
 const triggered = new Set();
 const stateKey = id => 'emergency_channel_visibility:' + id;
 const autoKey = id => 'temp:autohide:' + id;
@@ -125,12 +124,8 @@ export function updateAutoHideConfig(client, guildId, update) {
     await save(client, autoKey(guildId), value);
     autoCache.set(guildId, { at: Date.now(), value });
     triggered.delete(guildId);
-    clearWindows(guildId);
     return value;
   });
-}
-function clearWindows(guildId) {
-  for (const key of windows.keys()) if (key.startsWith(guildId + ':')) windows.delete(key);
 }
 export function unhideGuildChannels(guild, client, actor) {
   return exclusive(guild.id, async () => {
@@ -142,7 +137,6 @@ export function unhideGuildChannels(guild, client, actor) {
       autoCache.set(guild.id, { at: Date.now(), value: disabled });
     }
     triggered.delete(guild.id);
-    clearWindows(guild.id);
     const state = normalizeState(await client.db.get(stateKey(guild.id)), guild.id);
     if (!state) return { nothingToRestore: true, restored: 0, failed: 0 };
     const channels = await channelsFor(guild);
@@ -222,15 +216,6 @@ export function reconcileHiddenChannels(guild, client) {
     return hideUnlocked(guild, client, 'startup reconciliation');
   });
 }
-function mentionKeys(message) {
-  const mentions = message?.mentions;
-  if (!mentions) return new Set();
-  const keys = [...(mentions.users?.keys() || [])].map(id => 'u:' + id)
-    .concat([...(mentions.roles?.keys() || [])].map(id => 'r:' + id));
-  if (mentions.everyone) keys.push('everyone');
-  return new Set(keys);
-}
-let lastSweep = 0;
 async function handleAutoHideIncident(guild, client, userId, config, result) {
   const key = stateKey(guild.id);
   const state = normalizeState(await client.db.get(key), guild.id);
@@ -272,26 +257,10 @@ async function handleAutoHideIncident(guild, client, userId, config, result) {
 }
 export async function checkAutoHide(message, client, previous = null) {
   if (!message.guild || !message.author || message.author.bot || triggered.has(message.guild.id)) return;
-  const current = mentionKeys(message);
-  const before = previous ? mentionKeys(previous) : new Set();
-  let count = [...current].filter(key => !before.has(key)).length;
-  if (!count) return;
+  // Discord's mention_everyone flag covers both @everyone and @here.
+  if (!message.mentions?.everyone || previous?.mentions?.everyone) return;
   const config = await getAutoHideConfig(client, message.guild.id);
   if (!config.enabled || (config.bypassUserIds || []).includes(message.author.id)) return;
-  // @everyone and @here are already mass mentions.
-  if (current.has('everyone') && !before.has('everyone')) count = Math.max(count, config.threshold);
-  const now = Date.now(), windowMs = config.seconds * 1000;
-  if (now - lastSweep > 60000) {
-    for (const [key, value] of windows) if (now - value.at > 3600000) windows.delete(key);
-    lastSweep = now;
-  }
-  const key = message.guild.id + ':' + message.author.id;
-  const entry = windows.get(key) || { at: now, hits: [] };
-  entry.hits = entry.hits.filter(hit => now - hit.at < windowMs);
-  entry.hits.push({ at: now, count });
-  entry.at = now;
-  windows.set(key, entry);
-  if (entry.hits.reduce((sum, hit) => sum + hit.count, 0) < config.threshold) return;
   triggered.add(message.guild.id);
   try {
     // Recheck the setting under the same lock used by /unhide.
@@ -302,7 +271,6 @@ export async function checkAutoHide(message, client, previous = null) {
       await handleAutoHideIncident(message.guild, client, message.author.id, fresh, result);
       logger.warn('AutoHide activated in ' + message.guild.id + ', failed channels: ' + result.failed);
     });
-    clearWindows(message.guild.id);
   } catch (error) {
     triggered.delete(message.guild.id);
     throw error;
