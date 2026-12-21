@@ -1,4 +1,5 @@
 import { askAi, AiRequestError, splitAnswer } from './aiAnswers.js';
+import { buildBotKnowledge } from './aiCommandKnowledge.js';
 import { isCommandEnabled } from './commandAccessService.js';
 import { getCommandPrefix, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { startMessageReaction, finishMessageReaction } from '../utils/messageReactions.js';
@@ -31,7 +32,8 @@ export async function handleAiChatMessage(message, client, guildConfig) {
   try {
     const answer = await askAi({
       guildId: message.guild.id, userId: message.author.id, question,
-      context: referenced?.content || ''
+      context: referenced?.content || '',
+      botKnowledge: buildBotKnowledge(client, question, { prefix, context: referenced?.content || '', guildConfig })
     });
     const chunks = splitAnswer(answer);
     await reply(chunks[0]);

@@ -1,5 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { askAi, AiRequestError, splitAnswer } from '../../services/aiAnswers.js';
+import { buildBotKnowledge } from '../../services/aiCommandKnowledge.js';
+import { getCommandPrefix } from '../../config/bot.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
@@ -11,13 +13,15 @@ export default {
       .setRequired(true).setMaxLength(3000))
     .setDMPermission(false),
   category: 'utility',
-  async execute(interaction) {
+  async execute(interaction, guildConfig, client) {
     if (!await InteractionHelper.safeDefer(interaction)) return;
     if (!interaction.guild) return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Use this command in a server.' });
     try {
+      const question = interaction.options.getString('question', true);
       const answer = await askAi({
         guildId: interaction.guildId, userId: interaction.user.id,
-        question: interaction.options.getString('question', true)
+        question,
+        botKnowledge: buildBotKnowledge(client, question, { prefix: guildConfig?.prefix || getCommandPrefix(), guildConfig })
       });
       const chunks = splitAnswer(answer);
       const payload = content => ({ content, allowedMentions: { parse: [] } });
