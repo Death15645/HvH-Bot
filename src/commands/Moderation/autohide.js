@@ -4,7 +4,9 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 export default {
   data: new SlashCommandBuilder().setName('autohide').setDescription('Configure AutoHide for @everyone and @here pings')
-    .addSubcommand(s => s.setName('enable').setDescription('Hide channels on an everyone or here ping')
+    .addSubcommand(s => s.setName('enable').setDescription('Set the mass-ping count and time window')
+      .addIntegerOption(o => o.setName('pings').setDescription('Mass-ping messages per sender to trigger').setRequired(true).setMinValue(1).setMaxValue(100))
+      .addIntegerOption(o => o.setName('seconds').setDescription('Time window in seconds').setRequired(true).setMinValue(1).setMaxValue(3600))
       .addBooleanOption(o => o.setName('clear_roles').setDescription('Remove manageable roles from the sender until /unhide'))
       .addUserOption(o => o.setName('bypass').setDescription('User exempt from triggering AutoHide')))
     .addSubcommand(s => s.setName('disable').setDescription('Disarm AutoHide; use /unhide to restore channels'))
@@ -25,17 +27,18 @@ export default {
       const config = await getAutoHideConfig(client, interaction.guildId);
       const bypass = new Set(config.bypassUserIds || []);
       if (action === 'status') return reply('AutoHide: ' + (config.enabled ? 'armed' : 'disarmed') +
-        '\nTrigger: @everyone or @here immediately.' +
+        '\nTrigger: ' + (config.massPingThreshold ?? 1) + ' @everyone/@here messages per sender in ' + (config.massPingSeconds ?? 10) + ' seconds.' +
         '\nClear roles: ' + (config.clearRoles ? 'Enabled' : 'Disabled') +
         '\nBypass: ' + ([...bypass].map(id => '<@' + id + '>').join(', ') || 'None'));
       if (action === 'enable') {
         const user = interaction.options.getUser('bypass');
         if (user) bypass.add(user.id);
         await updateAutoHideConfig(client, interaction.guildId, {
-          enabled: true, bypassUserIds: [...bypass],
+          enabled: true, massPingThreshold: interaction.options.getInteger('pings'),
+          massPingSeconds: interaction.options.getInteger('seconds'), bypassUserIds: [...bypass],
           clearRoles: interaction.options.getBoolean('clear_roles') ?? false
         });
-        return reply('AutoHide armed. Use /unhide to restore channels and disarm it.');
+        return reply('AutoHide armed. Only @everyone and @here pings count. Use /unhide to restore channels and disarm it.');
       }
       if (action === 'disable') {
         await updateAutoHideConfig(client, interaction.guildId, { enabled: false });
