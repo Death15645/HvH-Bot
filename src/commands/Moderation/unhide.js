@@ -1,35 +1,23 @@
-import { SlashCommandBuilder, PermissionFlagsBits } from 'discord.js';
-import { successEmbed, warningEmbed, errorEmbed } from '../../utils/embeds.js';
+import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } from 'discord.js';
 import { unhideGuildChannels } from '../../services/emergencyChannelPrivacy.js';
+import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { successEmbed, warningEmbed, errorEmbed } from '../../utils/embeds.js';
 
 export default {
-  data: new SlashCommandBuilder()
-    .setName('unhide')
-    .setDescription('Restore channel visibility saved by /hide')
-    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
+  data: new SlashCommandBuilder().setName('unhide').setDescription('Restore visibility and disarm AutoHide')
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false),
   category: 'moderation',
-
-  async execute(interaction, config, client) {
-    if (!interaction.guild) {
-      return interaction.reply({ embeds: [errorEmbed('Server Only', 'This command can only be used in a server.')] });
-    }
-
+  async execute(interaction, _config, client) {
+    if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
+    const reply = embed => InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
+    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+      return reply(errorEmbed('Permission Required', 'Administrator permission is required.'));
     try {
-      const result = await unhideGuildChannels(
-        interaction.guild,
-        client,
-        `${interaction.user.tag} (${interaction.user.id})`,
-      );
-
-      if (result.nothingToRestore) {
-        return interaction.reply({ embeds: [warningEmbed('Nothing to Restore', 'There is no saved `/hide` snapshot for this server.')] });
-      }
-
-      const title = result.failed ? 'Visibility Partially Restored' : 'Channels Restored';
-      const description = `Restored visibility in ${result.restored} channel(s) to the state saved before `/hide`.${result.failed ? `\n${result.failed} channel(s) could not be restored. The saved snapshot remains so you can retry.` : ''}`;
-      return interaction.reply({ embeds: [(result.failed ? warningEmbed : successEmbed)(title, description)] });
-    } catch (error) {
-      return interaction.reply({ embeds: [errorEmbed('Could Not Restore Channels', error.message)] });
-    }
-  },
+      const result = await unhideGuildChannels(interaction.guild, client, interaction.user.id);
+      if (result.nothingToRestore) return reply(warningEmbed('AutoHide Disarmed', 'There was no saved hide snapshot to restore.'));
+      return reply((result.failed ? warningEmbed : successEmbed)('Channel Visibility Restored',
+        'Restored ' + result.restored + ' channel(s). AutoHide is disarmed.' +
+        (result.failed ? ' Failed: ' + result.failed + '. The snapshot is retained; retry /unhide.' : '')));
+    } catch (error) { return reply(errorEmbed('Could Not Restore Channels', error.message)); }
+  }
 };

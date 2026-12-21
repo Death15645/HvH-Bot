@@ -52,7 +52,7 @@ export default {
   async execute(interaction, client) {
     if (interaction.guildId && interaction.member) {
       const roleConfig = await getGuildConfig(client, interaction.guildId);
-      if (isCommandRoleBlocked(roleConfig, interaction.member)) return;
+      if (isCommandRoleBlocked(roleConfig, interaction.member, interaction.guildId)) return;
     }
     const interactionTraceContext = createInteractionTraceContext(interaction);
     interaction.traceContext = interactionTraceContext;

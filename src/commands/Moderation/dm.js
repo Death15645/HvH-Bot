@@ -69,7 +69,7 @@ export default {
         const { subscriptionKey } = await import('../../services/dmSubscriptions.js');
         if (!await client.db.get(subscriptionKey(interaction.guildId, id))) { skipped++; continue; }
         const member = await interaction.guild.members.fetch(id).catch(() => null);
-        if (!member || member.user.bot || isCommandRoleBlocked(config, member)) { skipped++; continue; }
+        if (!member || member.user.bot || isCommandRoleBlocked(config, member, interaction.guildId)) { skipped++; continue; }
         await member.send({ content: message, allowedMentions: { parse: [] } });
         sent++;
       } catch { failed++; }

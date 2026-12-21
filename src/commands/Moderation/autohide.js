@@ -1,0 +1,53 @@
+import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } from 'discord.js';
+import { getAutoHideConfig, updateAutoHideConfig } from '../../services/emergencyChannelPrivacy.js';
+import { InteractionHelper } from '../../utils/interactionHelper.js';
+
+export default {
+  data: new SlashCommandBuilder().setName('autohide').setDescription('Configure automatic channel hiding on mention spikes')
+    .addSubcommand(s => s.setName('enable').setDescription('Arm AutoHide')
+      .addIntegerOption(o => o.setName('pings').setDescription('Mentions per sender to trigger').setRequired(true).setMinValue(1).setMaxValue(1000))
+      .addIntegerOption(o => o.setName('seconds').setDescription('Time window in seconds').setRequired(true).setMinValue(1).setMaxValue(3600))
+      .addUserOption(o => o.setName('bypass').setDescription('User exempt from triggering AutoHide')))
+    .addSubcommand(s => s.setName('disable').setDescription('Disarm AutoHide; use /unhide to restore channels'))
+    .addSubcommand(s => s.setName('status').setDescription('Show AutoHide settings'))
+    .addSubcommand(s => s.setName('bypass-add').setDescription('Exempt a user')
+      .addUserOption(o => o.setName('user').setDescription('User to exempt').setRequired(true)))
+    .addSubcommand(s => s.setName('bypass-remove').setDescription('Remove a user exemption')
+      .addUserOption(o => o.setName('user').setDescription('User to remove').setRequired(true)))
+    .setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false),
+  category: 'moderation',
+  async execute(interaction, _config, client) {
+    if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
+    const reply = content => InteractionHelper.safeEditReply(interaction, { content, allowedMentions: { parse: [] } });
+    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+      return reply('Administrator permission is required.');
+    try {
+      const action = interaction.options.getSubcommand();
+      const config = await getAutoHideConfig(client, interaction.guildId);
+      const bypass = new Set(config.bypassUserIds || []);
+      if (action === 'status') return reply('AutoHide: ' + (config.enabled ? 'armed' : 'disarmed') +
+        '\nThreshold: ' + config.threshold + ' mentions per sender in ' + config.seconds + ' seconds.' +
+        '\nBypass: ' + ([...bypass].map(id => '<@' + id + '>').join(', ') || 'None'));
+      if (action === 'enable') {
+        const user = interaction.options.getUser('bypass');
+        if (user) bypass.add(user.id);
+        await updateAutoHideConfig(client, interaction.guildId, {
+          enabled: true, threshold: interaction.options.getInteger('pings'),
+          seconds: interaction.options.getInteger('seconds'), bypassUserIds: [...bypass]
+        });
+        return reply('AutoHide armed. Use /unhide to restore channels and disarm it.');
+      }
+      if (action === 'disable') {
+        await updateAutoHideConfig(client, interaction.guildId, { enabled: false });
+        return reply('AutoHide disarmed. Use /unhide if channels are hidden.');
+      }
+      const user = interaction.options.getUser('user');
+      if (!user) return reply('Choose a user.');
+      if (action === 'bypass-add') bypass.add(user.id);
+      else if (action === 'bypass-remove') bypass.delete(user.id);
+      else return reply('Unknown action.');
+      await updateAutoHideConfig(client, interaction.guildId, { bypassUserIds: [...bypass] });
+      return reply(action === 'bypass-add' ? 'User exempted from AutoHide.' : 'User exemption removed.');
+    } catch (error) { return reply('Could not update AutoHide: ' + error.message); }
+  }
+};

@@ -1,3 +1,5 @@
+import { checkAutoHide } from '../../services/emergencyChannelPrivacy.js';
+import { logger } from '../../utils/logger.js';
 import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { logEvent } from '../../utils/moderation.js';
@@ -60,6 +62,8 @@ export default {
       )];
     }
     const sent = await channel.send({ ...payload, allowedMentions: { parse: ping ? ['everyone'] : [] } });
+    void checkAutoHide({ guild: interaction.guild, author: interaction.user, mentions: sent.mentions }, client)
+      .catch(error => logger.error('AutoHide check for /say failed', error));
     await logEvent({ client, guild: interaction.guild, event: {
       action: 'Bot Message Sent', target: channel.id, executor: interaction.user.id,
       reason: 'Format: ' + format, metadata: { channelId: channel.id, messageId: sent.id }

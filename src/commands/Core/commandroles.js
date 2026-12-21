@@ -4,8 +4,8 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
 export default {
-  data: new SlashCommandBuilder().setName('commandroles').setDescription('Manage roles blocked from using the bot')
-    .addSubcommand(s => s.setName('add').setDescription('Block a role from bot interactions')
+  data: new SlashCommandBuilder().setName('commandroles').setDescription('Manage restricted command roles')
+    .addSubcommand(s => s.setName('add').setDescription('Restrict commands for a role')
       .addRoleOption(o => o.setName('role').setDescription('Role to block').setRequired(true)))
     .addSubcommand(s => s.setName('remove').setDescription('Unblock a role')
       .addRoleOption(o => o.setName('role').setDescription('Role to unblock').setRequired(true)))
@@ -32,6 +32,7 @@ export default {
     } else if (action === 'remove') blocked.delete(role.id);
     else return fail('Unknown action.');
     await updateGuildConfig(client, interaction.guildId, { blockedCommandRoleIds: [...blocked] });
-    return InteractionHelper.safeEditReply(interaction, { content: action === 'add' ? 'Role blocked from bot interactions.' : 'Role unblocked.' });
+    return InteractionHelper.safeEditReply(interaction, { content: action === 'add' ? 'Role restricted. Members with another unrestricted role can still use commands.' : 'Role unblocked.' });
   }
 };
+

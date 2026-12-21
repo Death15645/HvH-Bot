@@ -1,3 +1,4 @@
+import { checkAutoHide } from '../services/emergencyChannelPrivacy.js';
 import { isCommandRoleBlocked } from '../services/commandRoleBlock.js';
 import { Events } from 'discord.js';
 import { logger } from '../utils/logger.js';
@@ -21,11 +22,12 @@ export default {
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
+      void checkAutoHide(message, client).catch(error => logger.error('AutoHide check failed', error));
       const roleConfig = await getGuildConfig(client, message.guild.id);
       const automodProcessed = await processAutomodMessage(message, client);
       if (automodProcessed) return;
 
-      if (!isCommandRoleBlocked(roleConfig, message.member)) await handlePrefixCommand(message, client, roleConfig);
+      if (!isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) await handlePrefixCommand(message, client, roleConfig);
 
     } catch (error) {
       logger.error('Error in messageCreate event:', error);

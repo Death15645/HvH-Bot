@@ -1,3 +1,4 @@
+import { checkAutoHide } from '../services/emergencyChannelPrivacy.js';
 import { Events } from 'discord.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { logger } from '../utils/logger.js';
@@ -13,6 +14,7 @@ export default {
     try {
       if (!newMessage.guild || newMessage.author?.bot) return;
 
+      if (!oldMessage.partial) void checkAutoHide(newMessage, newMessage.client, oldMessage).catch(error => logger.error('AutoHide edit check failed', error));
       if (oldMessage.content === newMessage.content) return;
 
       const metaLines = [
