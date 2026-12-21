@@ -11,6 +11,7 @@ import { getCommandPrefix } from '../config/bot.js';
 import { ResponseCoordinator, buildPrefixUsage } from './responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from './permissionGuard.js';
 import { isImage } from './messageImages.js';
+import { startMessageReaction, finishMessageReaction } from './messageReactions.js';
 
 export { buildPrefixUsage };
 
@@ -226,20 +227,6 @@ export function supportsPrefixExecution(command) {
   return !!command.execute;
 }
 
-function prefixReactionEmoji(name, fallback) {
-  const value = process.env[name] || fallback;
-  return value.match(/^<a?:\w+:(\d+)>$/)?.[1] || value;
-}
-async function startPrefixReaction(message) {
-  try { return await message.react(prefixReactionEmoji('PREFIX_LOADING_EMOJI', '⏳')); }
-  catch { return null; }
-}
-async function finishPrefixReaction(message, loading, success) {
-  if (!loading) return;
-  try { await loading.users.remove(message.client.user.id); } catch {}
-  try { await message.react(success ? prefixReactionEmoji('PREFIX_SUCCESS_EMOJI', '☑️') : '❌'); } catch {}
-}
-
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
   let commandArgs = [...args];
   const targetPattern = /^(?:<@!?\d+>|\d{17,20})$/;
@@ -322,7 +309,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
   const mockInteraction = createMockInteraction(message, command.data, commandArgs, replyTarget);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
-  const loadingReaction = await startPrefixReaction(message);
+  const loadingReaction = await startMessageReaction(message);
   let completed = false;
 
   try {
@@ -353,6 +340,6 @@ export async function executePrefixCommand(command, message, args, client, prefi
       source: 'messageAdapter.executePrefixCommand',
     });
   } finally {
-    await finishPrefixReaction(message, loadingReaction, completed);
+    await finishMessageReaction(message, loadingReaction, { success: completed, silent: commandJson?.name === 'ask' });
   }
 }
