@@ -10,12 +10,13 @@ import { isImage, attachEmbedImages, findDiscordInvite, buildInvitePreview } fro
 const channelTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 export default {
   data: new SlashCommandBuilder().setName('say').setDescription('Send a message as the bot')
-    .addStringOption(o => o.setName('message').setDescription('Text to send').setRequired(true).setMaxLength(2000))
+    .addStringOption(o => o.setName('message').setDescription('Text to send').setMaxLength(2000))
     .addStringOption(o => o.setName('format').setDescription('Message appearance')
       .addChoices({ name: 'Normal text', value: 'normal' }, { name: 'Embed', value: 'embed' }))
     .addChannelOption(o => o.setName('channel').setDescription('Destination channel').addChannelTypes(...channelTypes))
     .addAttachmentOption(o => o.setName('thumbnail').setDescription('Small image in the corner of an embed'))
     .addAttachmentOption(o => o.setName('image').setDescription('Image attachment'))
+    .addAttachmentOption(o => o.setName('file').setDescription('File to attach to the message'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages).setDMPermission(false),
   category: 'moderation',
   abuseProtection: { maxAttempts: 8, windowMs: 60000 },
@@ -29,8 +30,9 @@ export default {
     const channel = await interaction.options.getChannel('channel') || interaction.channel;
     const thumbnail = interaction.options.getAttachment?.('thumbnail');
     const image = interaction.options.getAttachment?.('image');
-    if (!message || message.length > 2000 || !['normal', 'embed'].includes(format))
-      return fail(ErrorTypes.VALIDATION, 'Enter text up to 2,000 characters and select a valid format.');
+    const file = interaction.options.getAttachment?.('file');
+    if ((!message && !file && !image && !thumbnail) || message?.length > 2000 || !['normal', 'embed'].includes(format))
+      return fail(ErrorTypes.VALIDATION, 'Add text or an attachment and select a valid format.');
     if ((thumbnail && !isImage(thumbnail)) || (image && !isImage(image)))
       return fail(ErrorTypes.VALIDATION, 'Choose a PNG, JPEG, GIF or WebP image.');
     if (thumbnail && format !== 'embed') return fail(ErrorTypes.VALIDATION, 'Choose embed format for a thumbnail.');
@@ -41,17 +43,19 @@ export default {
     const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
     if (!memberPerms?.has(required) || !memberPerms.has(PermissionFlagsBits.ManageMessages))
       return fail(ErrorTypes.PERMISSION, 'You need View Channel, Send Messages and Manage Messages in the destination.');
-    const ping = format === 'normal' && /@(everyone|here)\b/.test(message);
+    const ping = format === 'normal' && /@(everyone|here)\b/.test(message || '');
     if (ping && (!memberPerms.has(PermissionFlagsBits.MentionEveryone) || !botPerms?.has(PermissionFlagsBits.MentionEveryone)))
       return fail(ErrorTypes.PERMISSION, 'You and the bot need Mention @everyone, @here, and All Roles in that channel.');
     const inviteCode = findDiscordInvite(message);
     if (!botPerms?.has(required) || ((format === 'embed' || inviteCode) && !botPerms.has(PermissionFlagsBits.EmbedLinks)) ||
-        ((thumbnail || image) && !botPerms.has(PermissionFlagsBits.AttachFiles)))
+        ((thumbnail || image || file) && !botPerms.has(PermissionFlagsBits.AttachFiles)))
       return fail(ErrorTypes.PERMISSION, 'I need permission to send messages, embeds and requested attachments there.');
     const color = interaction.guild.members.me?.roles?.highest?.color || 0x00bfff;
-    const mainEmbed = format === 'embed' ? new EmbedBuilder().setColor(color).setDescription(message) : null;
-    const payload = mainEmbed ? { embeds: [mainEmbed] } : { content: message };
+    const mainEmbed = format === 'embed' && (message || thumbnail || image) ? new EmbedBuilder().setColor(color) : null;
+    if (mainEmbed && message) mainEmbed.setDescription(message);
+    const payload = mainEmbed ? { embeds: [mainEmbed] } : (message ? { content: message } : {});
     const files = attachEmbedImages(mainEmbed, thumbnail, image);
+    if (file) files.push({ attachment: file.url, name: file.name || 'attachment' });
     if (files.length) payload.files = files;
     const preview = inviteCode ? await buildInvitePreview(client, inviteCode) : null;
     if (preview) (payload.embeds ||= []).push(preview);
