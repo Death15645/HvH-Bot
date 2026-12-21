@@ -1,3 +1,4 @@
+import { isCommandRoleBlocked } from '../services/commandRoleBlock.js';
 import { Events, MessageFlags } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
@@ -49,6 +50,10 @@ function withTraceContext(context = {}, traceContext = {}) {
 export default {
   name: Events.InteractionCreate,
   async execute(interaction, client) {
+    if (interaction.guildId && interaction.member) {
+      const roleConfig = await getGuildConfig(client, interaction.guildId);
+      if (isCommandRoleBlocked(roleConfig, interaction.member)) return;
+    }
     const interactionTraceContext = createInteractionTraceContext(interaction);
     interaction.traceContext = interactionTraceContext;
     interaction.traceId = interactionTraceContext.traceId;

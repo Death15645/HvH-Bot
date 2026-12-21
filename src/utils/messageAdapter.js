@@ -53,6 +53,9 @@ export function resolvePrefixAccessKey(commandData, args) {
 }
 
 export function createMockInteraction(message, commandData, args, replyTarget = null) {
+  if (commandData?.name === 'dm' && /^<@!?\d+>$|^\d{17,20}$/.test(args[0] || '') && args.length >= 2) {
+    args = [args[1], args[0], ...args.slice(2)];
+  }
   const options = mapArgumentsToOptions(args, commandData);
   const commandStartTime = Date.now();
 
@@ -77,6 +80,10 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
     options: {
       get: (name) => options.get(name),
       getString: (name) => options.getString(name),
+      getAttachment: (name) => {
+        const files = [...message.attachments.values()];
+        return (name === 'image' && options.getString('thumbnail') ? files[1] : files[0]) || null;
+      },
       getUser: (name) => {
         if (name === 'target' && replyTarget?.user) return replyTarget.user;
         const userId = options.getUser(name);

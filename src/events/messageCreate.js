@@ -1,3 +1,4 @@
+import { isCommandRoleBlocked } from '../services/commandRoleBlock.js';
 import { Events } from 'discord.js';
 import { logger } from '../utils/logger.js';
 import { checkRateLimit } from '../utils/rateLimiter.js';
@@ -20,10 +21,11 @@ export default {
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
+      const roleConfig = await getGuildConfig(client, message.guild.id);
       const automodProcessed = await processAutomodMessage(message, client);
       if (automodProcessed) return;
 
-      await handlePrefixCommand(message, client);
+      if (!isCommandRoleBlocked(roleConfig, message.member)) await handlePrefixCommand(message, client, roleConfig);
 
     } catch (error) {
       logger.error('Error in messageCreate event:', error);
@@ -31,9 +33,9 @@ export default {
   }
 };
 
-async function handlePrefixCommand(message, client) {
+async function handlePrefixCommand(message, client, roleConfig) {
   try {
-    const guildConfig = await getGuildConfig(client, message.guild.id);
+    const guildConfig = roleConfig;
     const prefix = guildConfig?.prefix || getCommandPrefix();
     const parsed = parsePrefixCommand(message.content, prefix);
     

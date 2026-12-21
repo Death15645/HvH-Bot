@@ -5,59 +5,68 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 
 const channelTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
-
+function isImage(file) {
+  return file && (/^image\/(png|jpeg|gif|webp)$/i.test(file.contentType || '') ||
+    /\.(png|jpe?g|gif|webp)$/i.test(file.name || ''));
+}
 export default {
-  data: new SlashCommandBuilder()
-    .setName('say')
-    .setDescription('Send a message as the bot')
-    .addStringOption(option => option.setName('message').setDescription('Text to send').setRequired(true).setMaxLength(2000))
-    .addStringOption(option => option.setName('format').setDescription('Message appearance').setRequired(false)
+  data: new SlashCommandBuilder().setName('say').setDescription('Send a message as the bot')
+    .addStringOption(o => o.setName('message').setDescription('Text to send').setRequired(true).setMaxLength(2000))
+    .addStringOption(o => o.setName('format').setDescription('Message appearance')
       .addChoices({ name: 'Normal text', value: 'normal' }, { name: 'Embed', value: 'embed' }))
-    .addChannelOption(option => option.setName('channel').setDescription('Destination (defaults to this channel)')
-      .addChannelTypes(...channelTypes).setRequired(false))
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
-    .setDMPermission(false),
+    .addChannelOption(o => o.setName('channel').setDescription('Destination channel').addChannelTypes(...channelTypes))
+    .addAttachmentOption(o => o.setName('thumbnail').setDescription('Small image in the corner of an embed'))
+    .addAttachmentOption(o => o.setName('image').setDescription('Image sent as a normal attachment'))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages).setDMPermission(false),
   category: 'moderation',
   abuseProtection: { maxAttempts: 8, windowMs: 60000 },
-
   async execute(interaction, _config, client) {
     if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
     const fail = (type, message) => replyUserError(interaction, { type, message });
-    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.ManageMessages)) {
+    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.ManageMessages))
       return fail(ErrorTypes.PERMISSION, 'You need Manage Messages to use this command.');
-    }
     const message = interaction.options.getString('message')?.trim();
     const format = interaction.options.getString('format') || 'normal';
-    const channel = interaction.options.getChannel('channel') || interaction.channel;
-    if (!message || message.length > 2000 || !['normal', 'embed'].includes(format)) {
-      return fail(ErrorTypes.VALIDATION, 'Enter a message of up to 2,000 characters and choose normal or embed.');
-    }
-    if (!channel || !channelTypes.includes(channel.type) || channel.guildId !== interaction.guildId) {
+    const channel = await interaction.options.getChannel('channel') || interaction.channel;
+    const thumbnail = interaction.options.getAttachment?.('thumbnail');
+    const image = interaction.options.getAttachment?.('image');
+    if (!message || message.length > 2000 || !['normal', 'embed'].includes(format))
+      return fail(ErrorTypes.VALIDATION, 'Enter text up to 2,000 characters and select a valid format.');
+    if ((thumbnail && !isImage(thumbnail)) || (image && !isImage(image)))
+      return fail(ErrorTypes.VALIDATION, 'Choose a PNG, JPEG, GIF or WebP image.');
+    if (thumbnail && format !== 'embed')
+      return fail(ErrorTypes.VALIDATION, 'Choose embed format to use a corner thumbnail.');
+    if (!channel || !channelTypes.includes(channel.type) || channel.guildId !== interaction.guildId)
       return fail(ErrorTypes.VALIDATION, 'Choose a text or announcement channel in this server.');
-    }
     const memberPerms = channel.permissionsFor(interaction.member);
     const botPerms = channel.permissionsFor(interaction.guild.members.me);
     const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
-    if (!memberPerms?.has(required) || !memberPerms.has(PermissionFlagsBits.ManageMessages)) {
+    if (!memberPerms?.has(required) || !memberPerms.has(PermissionFlagsBits.ManageMessages))
       return fail(ErrorTypes.PERMISSION, 'You need View Channel, Send Messages and Manage Messages in the destination.');
-    }
-    if (!botPerms?.has(required) || (format === 'embed' && !botPerms.has(PermissionFlagsBits.EmbedLinks))) {
-      return fail(ErrorTypes.PERMISSION, 'I need View Channel and Send Messages there, plus Embed Links for embeds.');
-    }
+    if (!botPerms?.has(required) || (format === 'embed' && !botPerms.has(PermissionFlagsBits.EmbedLinks)) ||
+        ((thumbnail || image) && !botPerms.has(PermissionFlagsBits.AttachFiles)))
+      return fail(ErrorTypes.PERMISSION, 'I need permission to send messages, embeds and any requested attachments there.');
     const color = interaction.guild.members.me?.roles?.highest?.color || 0x00bfff;
     const payload = format === 'embed'
       ? { embeds: [new EmbedBuilder().setColor(color).setDescription(message)] }
       : { content: message };
+    if (thumbnail) {
+      payload.files = [{ attachment: thumbnail.url, name: 'thumbnail.' + imageExtension(thumbnail) }];
+      payload.embeds[0].setThumbnail('attachment://thumbnail.' + imageExtension(thumbnail));
+    }
+    if (image) (payload.files ||= []).push({ attachment: image.url, name: 'image.' + imageExtension(image) });
     const sent = await channel.send({ ...payload, allowedMentions: { parse: [] } });
     await logEvent({ client, guild: interaction.guild, event: {
-      action: 'Bot Message Sent',
-      target: channel.id,
-      executor: interaction.user.id,
-      reason: 'Format: ' + format,
-      metadata: { channelId: channel.id, messageId: sent.id, moderatorId: interaction.user.id }
+      action: 'Bot Message Sent', target: channel.id, executor: interaction.user.id,
+      reason: 'Format: ' + format, metadata: { channelId: channel.id, messageId: sent.id }
     } }).catch(() => {});
     return InteractionHelper.safeEditReply(interaction, {
       embeds: [successEmbed('Message Sent', 'Posted in ' + channel + '. [Jump to message](' + sent.url + ')')]
     });
   }
 };
+function imageExtension(file) {
+  const ext = (file.name || '').split('.').pop().toLowerCase();
+  if (['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext)) return ext;
+  return ({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' })[file.contentType?.toLowerCase()] || 'png';
+}

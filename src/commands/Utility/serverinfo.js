@@ -1,58 +1,35 @@
-import { SlashCommandBuilder } from 'discord.js';
+import { SlashCommandBuilder, ChannelType } from 'discord.js';
 import { createEmbed } from '../../utils/embeds.js';
-import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
 export default {
-    data: new SlashCommandBuilder()
-    .setName("serverinfo")
-    .setDescription("Get detailed information about the server"),
-
+  data: new SlashCommandBuilder().setName('serverinfo').setDescription('Show useful server statistics').setDMPermission(false),
+  category: 'utility',
   async execute(interaction) {
-    const deferSuccess = await InteractionHelper.safeDefer(interaction);
-    if (!deferSuccess) {
-      logger.warn(`ServerInfo interaction defer failed`, {
-        userId: interaction.user.id,
-        guildId: interaction.guildId,
-        commandName: 'serverinfo'
-      });
-      return;
-    }
-
+    if (!await InteractionHelper.safeDefer(interaction)) return;
     const guild = interaction.guild;
-    const owner = await guild.fetchOwner();
-
-    const createdTimestamp = Math.floor(guild.createdAt.getTime() / 1000);
-
-    const embed = createEmbed({ title: `Server Info: ${guild.name}`, description: `Server ID: ${guild.id}` })
-      .setThumbnail(guild.iconURL({ size: 256 }))
-      .addFields(
-        { name: "Owner", value: owner.user.tag, inline: true },
-        { name: "Members", value: `${guild.memberCount}`, inline: true },
-        {
-          name: "Channels",
-          value: `${guild.channels.cache.size}`,
-          inline: true,
-        },
-        { name: "Roles", value: `${guild.roles.cache.size}`, inline: true },
-        {
-          name: "Boosts",
-          value: `Level ${guild.premiumTier} (${guild.premiumSubscriptionCount})`,
-          inline: true,
-        },
-        {
-          name: "Creation Date",
-          value: `<t:${createdTimestamp}:R>`,
-          inline: true,
-        },
-      );
-
-    await InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
-    logger.info(`ServerInfo command executed`, {
-      userId: interaction.user.id,
-      guildId: guild.id,
-      guildName: guild.name,
-      memberCount: guild.memberCount
+    if (!guild) return;
+    const channels = [...guild.channels.cache.values()];
+    const count = types => channels.filter(c => types.includes(c.type)).length;
+    const created = Math.floor(guild.createdAt.getTime() / 1000);
+    const verification = ['None', 'Low', 'Medium', 'High', 'Highest'][guild.verificationLevel] || 'Unknown';
+    const embed = createEmbed({
+      title: 'Server Info: ' + guild.name,
+      description: 'Server ID: ' + guild.id,
+      fields: [
+        { name: 'Members', value: String(guild.memberCount), inline: true },
+        { name: 'Roles', value: String(guild.roles.cache.size), inline: true },
+        { name: 'Created', value: '<t:' + created + ':D>', inline: true },
+        { name: 'Text channels', value: String(count([ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum, ChannelType.GuildMedia])), inline: true },
+        { name: 'Voice channels', value: String(count([ChannelType.GuildVoice, ChannelType.GuildStageVoice])), inline: true },
+        { name: 'Categories', value: String(count([ChannelType.GuildCategory])), inline: true },
+        { name: 'Boosts', value: 'Level ' + guild.premiumTier + ' · ' + (guild.premiumSubscriptionCount ?? 0) + ' boosts', inline: true },
+        { name: 'Verification', value: verification, inline: true },
+        { name: 'Server age', value: '<t:' + created + ':R>', inline: true }
+      ]
     });
-  },
+    const icon = guild.iconURL({ size: 256 });
+    if (icon) embed.setThumbnail(icon);
+    return InteractionHelper.safeEditReply(interaction, { embeds: [embed] });
+  }
 };
