@@ -472,6 +472,7 @@ export async function replyUserError(interaction, {
     ephemeral = true,
     context = {}
 } = {}) {
+    if (interaction?._isPrefixCommand) interaction._commandFailed = true;
     const errorType = type || ErrorTypes.UNKNOWN;
     const syntheticError = message
         ? createError('User error', errorType, message, { expected: true, ...context })
@@ -504,6 +505,7 @@ function buildErrorReference(resolvedErrorCode, traceId) {
 }
 
 export async function handleInteractionError(interaction, error, context = {}) {
+    if (interaction?._isPrefixCommand) interaction._commandFailed = true;
     const normalizedError = normalizeInteractionError(error, context);
     const errorType = categorizeError(normalizedError);
     const userMessage = getUserMessage(normalizedError, context);
