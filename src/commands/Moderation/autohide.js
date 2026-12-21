@@ -7,7 +7,7 @@ export default {
     .addSubcommand(s => s.setName('enable').setDescription('Set the mass-ping count and time window')
       .addIntegerOption(o => o.setName('pings').setDescription('Mass-ping messages per sender to trigger').setRequired(true).setMinValue(1).setMaxValue(100))
       .addIntegerOption(o => o.setName('seconds').setDescription('Time window in seconds').setRequired(true).setMinValue(1).setMaxValue(3600))
-      .addBooleanOption(o => o.setName('clear_roles').setDescription('Remove manageable roles from the sender until /unhide'))
+      .addBooleanOption(o => o.setName('clear_roles').setDescription('Remove manageable roles from the sender permanently'))
       .addUserOption(o => o.setName('bypass').setDescription('User exempt from triggering AutoHide')))
     .addSubcommand(s => s.setName('disable').setDescription('Disarm AutoHide; use /unhide to restore channels'))
     .addSubcommand(s => s.setName('status').setDescription('Show AutoHide settings'))
@@ -38,7 +38,7 @@ export default {
           massPingSeconds: interaction.options.getInteger('seconds'), bypassUserIds: [...bypass],
           clearRoles: interaction.options.getBoolean('clear_roles') ?? false
         });
-        return reply('AutoHide armed. Only @everyone and @here pings count. Use /unhide to restore channels and disarm it.');
+        return reply('AutoHide armed. Only @everyone and @here pings count. /unhide restores channels and leaves AutoHide armed.');
       }
       if (action === 'disable') {
         await updateAutoHideConfig(client, interaction.guildId, { enabled: false });

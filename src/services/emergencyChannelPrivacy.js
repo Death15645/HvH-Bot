@@ -133,21 +133,17 @@ export function updateAutoHideConfig(client, guildId, update) {
 export function unhideGuildChannels(guild, client, actor) {
   return exclusive(guild.id, async () => {
     requireDb(client);
-    const auto = await client.db.get(autoKey(guild.id));
-    if (auto?.enabled) {
-      const disabled = { ...auto, enabled: false };
-      await save(client, autoKey(guild.id), disabled);
-      autoCache.set(guild.id, { at: Date.now(), value: disabled });
-    }
-    triggered.delete(guild.id);
-    clearMassPingWindows(guild.id);
     const state = normalizeState(await client.db.get(stateKey(guild.id)), guild.id);
-    if (!state) return { nothingToRestore: true, restored: 0, failed: 0 };
+    if (!state) {
+      triggered.delete(guild.id);
+      clearMassPingWindows(guild.id);
+      return { nothingToRestore: true, restored: 0, failed: 0 };
+    }
     const channels = await channelsFor(guild);
     const byId = new Map(channels.map(c => [c.id, c]));
     const ordered = [...state.channels].sort((a, b) =>
       Number(byId.get(b.id)?.type === ChannelType.GuildCategory) - Number(byId.get(a.id)?.type === ChannelType.GuildCategory));
-    let restored = 0, failed = 0, restoredRoles = 0, deletedIncident = false;
+    let restored = 0, failed = 0, deletedIncident = false;
     for (const saved of ordered) {
       if (!saved.changes?.length) continue;
       try {
@@ -169,22 +165,7 @@ export function unhideGuildChannels(guild, client, actor) {
         restored++;
       } catch (error) { failed++; logger.error('Could not restore channel ' + saved.id, error); }
     }
-    // Restore only roles recorded before AutoHide removed them. Preserve roles added later.
-    if (state.punishment?.roleIds?.length) {
-      try {
-        const member = await guild.members.fetch(state.punishment.userId).catch(error => {
-          if (error.code === 10007) return null;
-          throw error;
-        });
-        if (member) {
-          const roles = state.punishment.roleIds.filter(id => guild.roles.cache.has(id) && !member.roles.cache.has(id));
-          if (roles.length) {
-            await member.roles.add(roles, 'Restore roles after AutoHide');
-            restoredRoles = roles.length;
-          }
-        }
-      } catch (error) { failed++; logger.error('Could not restore AutoHide roles', error); }
-    }
+    // Punished members keep their roles removed. Recovery only restores channel access.
     if (!failed && state.incidentChannelId) {
       try {
         const channel = await guild.channels.fetch(state.incidentChannelId, { force: true }).catch(error => {
@@ -194,8 +175,12 @@ export function unhideGuildChannels(guild, client, actor) {
         if (channel) { await channel.delete('AutoHide recovery: ' + actor); deletedIncident = true; }
       } catch (error) { failed++; logger.error('Could not delete AutoHide incident channel', error); }
     }
-    if (!failed && !await client.db.delete(stateKey(guild.id))) throw new Error('Could not clear the saved snapshot.');
-    return { nothingToRestore: false, restored, failed, restoredRoles, deletedIncident };
+    if (!failed) {
+      if (!await client.db.delete(stateKey(guild.id))) throw new Error('Could not clear the saved snapshot.');
+      triggered.delete(guild.id);
+      clearMassPingWindows(guild.id);
+    }
+    return { nothingToRestore: false, restored, failed, deletedIncident };
   });
 }
 export function protectNewChannel(channel, client) {
@@ -287,6 +272,7 @@ export async function checkAutoHide(message, client, previous = null) {
     await exclusive(message.guild.id, async () => {
       const fresh = await client.db.get(autoKey(message.guild.id));
       if (!fresh?.enabled || (fresh.bypassUserIds || []).includes(message.author.id)) return;
+      if (normalizeState(await client.db.get(stateKey(message.guild.id)), message.guild.id)) return;
       const result = await hideUnlocked(message.guild, client, 'AutoHide');
       await handleAutoHideIncident(message.guild, client, message.author.id, fresh, result);
       logger.warn('AutoHide activated in ' + message.guild.id + ', failed channels: ' + result.failed);
