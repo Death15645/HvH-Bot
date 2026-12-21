@@ -11,7 +11,7 @@ import { getCommandPrefix } from '../config/bot.js';
 import { ResponseCoordinator, buildPrefixUsage } from './responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from './permissionGuard.js';
 import { isImage } from './messageImages.js';
-import { startMessageReaction, finishMessageReaction } from './messageReactions.js';
+import { reactToAiMessage, reactToCommandSuccess } from './messageReactions.js';
 
 export { buildPrefixUsage };
 
@@ -309,7 +309,6 @@ export async function executePrefixCommand(command, message, args, client, prefi
   const mockInteraction = createMockInteraction(message, command.data, commandArgs, replyTarget);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
-  const loadingReaction = await startMessageReaction(message);
   let completed = false;
 
   try {
@@ -340,6 +339,9 @@ export async function executePrefixCommand(command, message, args, client, prefi
       source: 'messageAdapter.executePrefixCommand',
     });
   } finally {
-    await finishMessageReaction(message, loadingReaction, { success: completed, silent: commandJson?.name === 'ask' });
+    if (completed) {
+      if (commandJson?.name === 'ask') await reactToAiMessage(message);
+      else await reactToCommandSuccess(message);
+    }
   }
 }

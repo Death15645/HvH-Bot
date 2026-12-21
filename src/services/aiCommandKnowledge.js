@@ -1,5 +1,6 @@
 import { PermissionsBitField } from 'discord.js';
 import { isCommandEnabledInConfig } from './commandAccessService.js';
+import { BOT_DEVELOPER_ID } from './aiIdentity.js';
 
 function words(value) {
   return new Set(String(value || '').toLowerCase().match(/[a-z0-9]+/g) || []);
@@ -18,7 +19,7 @@ function describeOptions(options = [], depth = 0) {
   }).join('; ');
 }
 
-export function buildBotKnowledge(client, question, { prefix = '?', context = '', guildConfig = null } = {}) {
+export function buildBotKnowledge(client, question, { prefix = '?', context = '', guildConfig = null, guild = null } = {}) {
   if (!client?.commands?.values) return '';
   const query = words(question + ' ' + String(context).slice(0, 1500));
   const catalog = [];
@@ -53,6 +54,8 @@ export function buildBotKnowledge(client, question, { prefix = '?', context = ''
       ' | Permissions: ' + permissions + ' | Options: ' + (describeOptions(data.options) || 'None');
   }).join('\n');
   return 'Bot name: ' + (client.user?.username || 'Discord bot') +
+    '\nConfigured bot developer and owner ID: ' + BOT_DEVELOPER_ID +
+    '\nDiscord server owner ID: ' + (guild?.ownerId || 'Unknown') +
     '\nPrefix: ' + String(prefix).slice(0, 12) +
     '\nRegistered commands: ' + names +
     '\nRelevant command details:\n' + details.slice(0, 18000) +
