@@ -10,6 +10,7 @@ import { SLASH_ONLY_COMMANDS } from '../config/commands/prefixRestrictions.js';
 import { getCommandPrefix } from '../config/bot.js';
 import { ResponseCoordinator, buildPrefixUsage } from './responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from './permissionGuard.js';
+import { isImage } from './messageImages.js';
 
 export { buildPrefixUsage };
 
@@ -83,7 +84,9 @@ export function createMockInteraction(message, commandData, args, replyTarget = 
       get: (name) => options.get(name),
       getString: (name) => options.getString(name),
       getAttachment: (name) => {
-        const files = [...message.attachments.values()];
+        const attachments = [...message.attachments.values()];
+        if (name === 'file') return attachments.find(file => !isImage(file)) || null;
+        const files = attachments.filter(isImage);
         const embedFormat = options.getString('format') === 'embed';
         if (name === 'thumbnail') return (embedFormat ? files[0] : files[1]) || null;
         return (embedFormat ? files[1] : files[0]) || null;
@@ -223,11 +226,27 @@ export function supportsPrefixExecution(command) {
   return !!command.execute;
 }
 
+function prefixReactionEmoji(name, fallback) {
+  const value = process.env[name] || fallback;
+  return value.match(/^<a?:\w+:(\d+)>$/)?.[1] || value;
+}
+async function startPrefixReaction(message) {
+  try { return await message.react(prefixReactionEmoji('PREFIX_LOADING_EMOJI', '⏳')); }
+  catch { return null; }
+}
+async function finishPrefixReaction(message, loading, success) {
+  if (!loading) return;
+  try { await loading.users.remove(message.client.user.id); } catch {}
+  try { await message.react(success ? prefixReactionEmoji('PREFIX_SUCCESS_EMOJI', '☑️') : '❌'); } catch {}
+}
+
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
   let commandArgs = [...args];
   const targetPattern = /^(?:<@!?\d+>|\d{17,20})$/;
   if (command.data?.name === 'dm' && targetPattern.test(commandArgs[0] || '') && commandArgs.length > 1) {
     commandArgs = [commandArgs.slice(1).join(' '), commandArgs[0]];
+  } else if (command.data?.name === 'dm' && targetPattern.test(commandArgs[0] || '') && message.attachments?.size) {
+    commandArgs = ['', commandArgs[0]];
   }
   if (command.data?.name === 'say' && commandArgs.length) {
     const parts = [...commandArgs];
@@ -303,6 +322,8 @@ export async function executePrefixCommand(command, message, args, client, prefi
   const mockInteraction = createMockInteraction(message, command.data, commandArgs, replyTarget);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
+  const loadingReaction = await startPrefixReaction(message);
+  let completed = false;
 
   try {
     const permissionAllowed = await enforceDefaultCommandPermissions(mockInteraction, command, {
@@ -324,11 +345,14 @@ export async function executePrefixCommand(command, message, args, client, prefi
     } else {
       await command.execute(mockInteraction, guildConfig, client);
     }
+    completed = !mockInteraction._commandFailed;
   } catch (error) {
     await handleInteractionError(mockInteraction, error, {
       type: 'prefix_command',
       command: command.data?.name,
       source: 'messageAdapter.executePrefixCommand',
     });
+  } finally {
+    await finishPrefixReaction(message, loadingReaction, completed);
   }
 }
