@@ -11,12 +11,13 @@ import { logger } from '../../utils/logger.js';
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 export default {
   data: new SlashCommandBuilder().setName('dm').setDescription('Send a DM or an opt-in announcement')
-    .addStringOption(o => o.setName('message').setDescription('Text to send').setRequired(true).setMaxLength(2000))
+    .addStringOption(o => o.setName('message').setDescription('Text to send').setMaxLength(2000))
     .addUserOption(o => o.setName('user').setDescription('Recipient for a single DM'))
     .addStringOption(o => o.setName('audience').setDescription('Send to one user or opted-in members')
       .addChoices({ name: 'One user', value: 'user' }, { name: 'Opted-in members', value: 'subscribers' }))
     .addAttachmentOption(o => o.setName('thumbnail').setDescription('Small image in the embed corner'))
     .addAttachmentOption(o => o.setName('image').setDescription('Large image in the embed'))
+    .addAttachmentOption(o => o.setName('file').setDescription('File to attach to a single DM'))
     .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers).setDMPermission(false),
   category: 'moderation',
   abuseProtection: { maxAttempts: 4, windowMs: 60000 },
@@ -30,22 +31,24 @@ export default {
     const user = interaction.options.getUser('user');
     const thumbnail = interaction.options.getAttachment?.('thumbnail');
     const image = interaction.options.getAttachment?.('image');
+    const file = interaction.options.getAttachment?.('file');
     if ((thumbnail && !isImage(thumbnail)) || (image && !isImage(image)))
       return fail(ErrorTypes.VALIDATION, 'Choose a PNG, JPEG, GIF or WebP image.');
-    if (!message || message.length > 2000) return fail(ErrorTypes.VALIDATION, 'Enter up to 2,000 characters.');
+    if ((!message && !file && !thumbnail && !image) || message?.length > 2000) return fail(ErrorTypes.VALIDATION, 'Add text or an attachment.');
     if (audience === 'user') {
       if (!user || user.bot) return fail(ErrorTypes.VALIDATION, 'Choose a human user.');
-      const embed = new EmbedBuilder().setColor(interaction.guild.members.me?.roles?.highest?.color || 0x00bfff)
-        .setDescription(message);
+      const embed = (message || thumbnail || image) ? new EmbedBuilder().setColor(interaction.guild.members.me?.roles?.highest?.color || 0x00bfff) : null;
+      if (message) embed.setDescription(message);
       const files = attachEmbedImages(embed, thumbnail, image);
-      await user.send({ embeds: [embed], ...(files.length ? { files } : {}), allowedMentions: { parse: [] } }).catch(error => {
+      if (file) files.push({ attachment: file.url, name: file.name || 'attachment' });
+      await user.send({ ...(embed ? { embeds: [embed] } : {}), ...(files.length ? { files } : {}), allowedMentions: { parse: [] } }).catch(error => {
         if (error.code === 50007) throw new Error('This user has DMs disabled.');
         throw error;
       });
       await logEvent({ client, guild: interaction.guild, event: { action: 'DM Sent', target: user.id, executor: interaction.user.id } });
       return InteractionHelper.safeEditReply(interaction, { content: 'DM sent.' });
     }
-    if (thumbnail || image) return fail(ErrorTypes.VALIDATION, 'Images are available for single-user DMs.');
+    if (thumbnail || image || file) return fail(ErrorTypes.VALIDATION, 'Attachments are available for single-user DMs.');
     if (audience !== 'subscribers' || user) return fail(ErrorTypes.VALIDATION, 'For a broadcast, choose opted-in members and leave user empty.');
     if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator))
       return fail(ErrorTypes.PERMISSION, 'Administrator permission is required for broadcasts.');
