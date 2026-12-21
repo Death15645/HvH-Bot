@@ -33,38 +33,39 @@ async function fetchAvatar(user) {
 }
 
 export function renderWelcomeCard({ username, serverName, memberCount, avatar = null }) {
-  const name = fitLabel(username, 20) || 'Member';
-  const server = fitLabel(serverName, 27) || 'Server';
-  const title = escapeXml(`Welcome ${name}`);
-  const subtitle = escapeXml(server);
-  const number = escapeXml(Number.isFinite(Number(memberCount)) ? Number(memberCount).toLocaleString('en-US') : '—');
+  const name = fitLabel(username, 23) || 'Member';
+  const server = fitLabel(serverName, 30) || 'Server';
+  const number = Number.isFinite(Number(memberCount)) ? Number(memberCount).toLocaleString('en-US') : '—';
   const initials = escapeXml([...name][0]?.toLocaleUpperCase() || 'M');
   const avatarImage = avatar
-    ? `<image x="188" y="78" width="104" height="104" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)" xlink:href="data:image/png;base64,${avatar.toString('base64')}" />`
-    : `<text x="240" y="145" text-anchor="middle" font-family="DejaVu Sans" font-size="42" font-weight="bold" fill="#ffffff">${initials}</text>`;
-  const titleSize = [...name].length > 15 ? 20 : 23;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="480" height="336" viewBox="0 0 480 336">
+    ? `<image x="267" y="76" width="106" height="106" preserveAspectRatio="xMidYMid slice" clip-path="url(#avatarClip)" xlink:href="data:image/png;base64,${avatar.toString('base64')}" />`
+    : `<text x="320" y="145" text-anchor="middle" font-family="DejaVu Sans" font-size="42" font-weight="bold" fill="#ffffff">${initials}</text>`;
+  const words = server.split(/\s+/);
+  const serverFirst = escapeXml(words.shift() || 'Server');
+  const serverRest = escapeXml(words.length ? ' ' + words.join(' ') : '');
+  const nameSize = Math.min(32, Math.floor(460 / Math.max(10, [...name].length + 8) * 1.55));
+  const serverSize = Math.min(28, Math.floor(460 / Math.max(12, [...server].length) * 1.55));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="640" height="300" viewBox="0 0 640 300">
     <defs>
-      <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#2ad6de"/><stop offset="1" stop-color="#8071f3"/></linearGradient>
-      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#282d34"/><stop offset="1" stop-color="#1c2027"/></linearGradient>
-      <clipPath id="avatarClip"><circle cx="240" cy="130" r="52"/></clipPath>
+      <linearGradient id="border" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00e5f2"/><stop offset="1" stop-color="#159cff"/></linearGradient>
+      <linearGradient id="panel" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#10212c"/><stop offset=".24" stop-color="#10161d"/><stop offset=".76" stop-color="#10161d"/><stop offset="1" stop-color="#10212c"/></linearGradient>
+      <linearGradient id="line" gradientUnits="userSpaceOnUse" x1="66" y1="280" x2="574" y2="280"><stop stop-color="#00dff0" stop-opacity="0"/><stop offset=".5" stop-color="#00dff0"/><stop offset="1" stop-color="#00dff0" stop-opacity="0"/></linearGradient>
+      <clipPath id="avatarClip"><circle cx="320" cy="129" r="53"/></clipPath>
     </defs>
-    <rect x="5" y="8" width="407" height="265" rx="38" fill="#1bbbc9"/>
-    <rect x="68" y="62" width="407" height="266" rx="38" fill="url(#accent)"/>
-    <rect x="18" y="21" width="444" height="294" rx="36" fill="url(#panel)" stroke="#404a57" stroke-width="1.5"/>
-    <rect x="104" y="34" width="272" height="27" rx="8" fill="#343b45"/>
-    <text x="240" y="52" text-anchor="middle" font-family="DejaVu Sans" font-size="12" font-weight="bold" fill="#e6edf5">MEMBER #${number}</text>
-    <circle cx="240" cy="130" r="57" fill="url(#accent)"/>
-    <circle cx="240" cy="130" r="54" fill="#e7f6fa"/>
-    <circle cx="240" cy="130" r="52" fill="#415269"/>
+    <rect x="3" y="3" width="634" height="294" rx="38" fill="url(#panel)" stroke="url(#border)" stroke-width="4"/>
+    <path d="M 37 9 Q 8 18 8 46 L 8 254 Q 8 280 32 289" fill="none" stroke="#00d9f3" stroke-width="5" stroke-linecap="round"/>
+    <rect x="169" y="18" width="302" height="36" rx="18" fill="#19252f"/>
+    <text x="320" y="42" text-anchor="middle" font-family="DejaVu Sans" font-size="17" font-weight="bold" fill="#cbd7e5">MEMBER #${escapeXml(number)}</text>
+    <circle cx="320" cy="129" r="58" fill="url(#border)"/>
+    <circle cx="320" cy="129" r="53" fill="#273c50"/>
     ${avatarImage}
-    <text x="240" y="225" text-anchor="middle" font-family="DejaVu Sans" font-size="${titleSize}" font-weight="bold" fill="#ffffff">${title}</text>
-    <text x="240" y="248" text-anchor="middle" font-family="DejaVu Sans" font-size="13" fill="#aebac8">to</text>
-    <text x="240" y="273" text-anchor="middle" font-family="DejaVu Sans" font-size="17" font-weight="bold" fill="#dbe7f2">${subtitle}</text>
-    <rect x="221" y="291" width="38" height="3" rx="1.5" fill="url(#accent)"/>
+    <text x="320" y="220" text-anchor="middle" font-family="DejaVu Sans" font-size="${nameSize}" font-weight="bold" fill="#e9edf2">Welcome <tspan fill="#00e3f0">${escapeXml(name)}</tspan></text>
+    <text x="320" y="257" text-anchor="middle" font-family="DejaVu Sans" font-size="${serverSize}" font-weight="bold" fill="#e9edf2"><tspan fill="#9da8b5">to </tspan><tspan fill="#00e3f0">${serverFirst}</tspan><tspan>${serverRest}</tspan></text>
+    <path d="M 66 280 H 306 M 334 280 H 574" stroke="url(#line)" stroke-width="1.5"/>
+    <rect x="314" y="274" width="12" height="12" rx="2" transform="rotate(45 320 280)" fill="#00dff0"/>
   </svg>`;
   return new Resvg(svg, {
-    fitTo: { mode: 'width', value: 320 },
+    fitTo: { mode: 'width', value: 420 },
     font: { loadSystemFonts: false, fontFiles, defaultFontFamily: 'DejaVu Sans' },
   }).render().asPng();
 }

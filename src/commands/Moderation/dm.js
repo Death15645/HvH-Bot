@@ -22,12 +22,6 @@ export default {
                 .setDescription("The message to send")
                 .setRequired(true)
         )
-        .addBooleanOption(option =>
-            option
-                .setName("anonymous")
-                .setDescription("Send the message anonymously (default: false)")
-                .setRequired(false)
-        )
         .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
         .setDMPermission(false),
     category: "moderation",
@@ -45,7 +39,7 @@ export default {
 
     const targetUser = interaction.options.getUser("user");
         const message = interaction.options.getString("message");
-        const anonymous = interaction.options.getBoolean("anonymous") || false;
+        const anonymous = true;
 
         try {
             
@@ -64,11 +58,9 @@ export default {
             await dmChannel.send({
                 embeds: [
                     successEmbed(
-                        anonymous ? "Message from the Staff Team" : `Message from ${interaction.user.tag}`,
+                        interaction.guild.name,
                         sanitized
-                    ).setFooter({
-                        text: `You cannot reply to this message. | Logger ID: ${interaction.id}`
-                    })
+                    )
                 ]
             });
 

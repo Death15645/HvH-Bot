@@ -1,134 +1,63 @@
-import {
-    SlashCommandBuilder,
-    PermissionFlagsBits,
-    ChannelType,
-    MessageFlags,
-} from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, EmbedBuilder } from 'discord.js';
 import { successEmbed } from '../../utils/embeds.js';
 import { logEvent } from '../../utils/moderation.js';
-import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
-import { sanitizeInput } from '../../utils/validation.js';
 
-const TEXT_CHANNEL_TYPES = [
-    ChannelType.GuildText,
-    ChannelType.GuildAnnouncement,
-];
-
-function resolveTargetChannel(interaction) {
-    const selected = interaction.options.getChannel('channel');
-    if (selected) {
-        return selected;
-    }
-
-    if (!interaction.channel || !TEXT_CHANNEL_TYPES.includes(interaction.channel.type)) {
-        return null;
-    }
-
-    return interaction.channel;
-}
+const channelTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 
 export default {
-    data: new SlashCommandBuilder()
-        .setName('say')
-        .setDescription('Send a plain message as the bot')
-        .addStringOption((option) =>
-            option
-                .setName('message')
-                .setDescription('The message the bot should send')
-                .setRequired(true)
-                .setMaxLength(2000),
-        )
-        .addChannelOption((option) =>
-            option
-                .setName('channel')
-                .setDescription('Channel to send in (defaults to the current channel)')
-                .addChannelTypes(...TEXT_CHANNEL_TYPES)
-                .setRequired(false),
-        )
-        .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
-        .setDMPermission(false),
-    category: 'moderation',
-    abuseProtection: { maxAttempts: 8, windowMs: 60_000 },
+  data: new SlashCommandBuilder()
+    .setName('say')
+    .setDescription('Send a message as the bot')
+    .addStringOption(option => option.setName('message').setDescription('Text to send').setRequired(true).setMaxLength(2000))
+    .addStringOption(option => option.setName('format').setDescription('Message appearance').setRequired(false)
+      .addChoices({ name: 'Normal text', value: 'normal' }, { name: 'Embed', value: 'embed' }))
+    .addChannelOption(option => option.setName('channel').setDescription('Destination (defaults to this channel)')
+      .addChannelTypes(...channelTypes).setRequired(false))
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageMessages)
+    .setDMPermission(false),
+  category: 'moderation',
+  abuseProtection: { maxAttempts: 8, windowMs: 60000 },
 
-    async execute(interaction, _config, client) {
-        const deferSuccess = await InteractionHelper.safeDefer(interaction, {
-            flags: MessageFlags.Ephemeral,
-        });
-        if (!deferSuccess) {
-            logger.warn('Say interaction defer failed', {
-                userId: interaction.user.id,
-                guildId: interaction.guildId,
-                commandName: 'say',
-            });
-            return;
-        }
-
-        const rawMessage = interaction.options.getString('message');
-        const message = sanitizeInput(rawMessage, 2000);
-
-        if (!message) {
-            return replyUserError(interaction, {
-                type: ErrorTypes.VALIDATION,
-                message: 'Message cannot be empty.',
-            });
-        }
-
-        const channel = resolveTargetChannel(interaction);
-        if (!channel) {
-            return replyUserError(interaction, {
-                type: ErrorTypes.VALIDATION,
-                message: 'Choose a text channel or run this command in one.',
-            });
-        }
-
-        const memberPermissions = channel.permissionsFor(interaction.member);
-        const botPermissions = channel.permissionsFor(interaction.guild.members.me);
-
-        if (!memberPermissions?.has(PermissionFlagsBits.SendMessages)) {
-            return replyUserError(interaction, {
-                type: ErrorTypes.PERMISSION,
-                message: `You do not have permission to send messages in ${channel}.`,
-            });
-        }
-
-        if (!botPermissions?.has(PermissionFlagsBits.SendMessages)) {
-            return replyUserError(interaction, {
-                type: ErrorTypes.PERMISSION,
-                message: `I do not have permission to send messages in ${channel}.`,
-            });
-        }
-
-        const sentMessage = await channel.send({ content: message });
-
-        await logEvent({
-            client,
-            guild: interaction.guild,
-            event: {
-                action: 'Bot Message Sent',
-                target: `${channel} (${channel.id})`,
-                executor: `${interaction.user.tag} (${interaction.user.id})`,
-                reason: message.length > 200
-                    ? `${message.slice(0, 197)}...`
-                    : message,
-                metadata: {
-                    channelId: channel.id,
-                    messageId: sentMessage.id,
-                    moderatorId: interaction.user.id,
-                    messageLength: message.length,
-                },
-            },
-        });
-
-        await InteractionHelper.safeEditReply(interaction, {
-            embeds: [
-                successEmbed(
-                    'Message Sent',
-                    `Posted in ${channel}. [Jump to message](${sentMessage.url})`,
-                ),
-            ],
-            flags: MessageFlags.Ephemeral,
-        });
-    },
+  async execute(interaction, _config, client) {
+    if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
+    const fail = (type, message) => replyUserError(interaction, { type, message });
+    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.ManageMessages)) {
+      return fail(ErrorTypes.PERMISSION, 'You need Manage Messages to use this command.');
+    }
+    const message = interaction.options.getString('message')?.trim();
+    const format = interaction.options.getString('format') || 'normal';
+    const channel = interaction.options.getChannel('channel') || interaction.channel;
+    if (!message || message.length > 2000 || !['normal', 'embed'].includes(format)) {
+      return fail(ErrorTypes.VALIDATION, 'Enter a message of up to 2,000 characters and choose normal or embed.');
+    }
+    if (!channel || !channelTypes.includes(channel.type) || channel.guildId !== interaction.guildId) {
+      return fail(ErrorTypes.VALIDATION, 'Choose a text or announcement channel in this server.');
+    }
+    const memberPerms = channel.permissionsFor(interaction.member);
+    const botPerms = channel.permissionsFor(interaction.guild.members.me);
+    const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
+    if (!memberPerms?.has(required) || !memberPerms.has(PermissionFlagsBits.ManageMessages)) {
+      return fail(ErrorTypes.PERMISSION, 'You need View Channel, Send Messages and Manage Messages in the destination.');
+    }
+    if (!botPerms?.has(required) || (format === 'embed' && !botPerms.has(PermissionFlagsBits.EmbedLinks))) {
+      return fail(ErrorTypes.PERMISSION, 'I need View Channel and Send Messages there, plus Embed Links for embeds.');
+    }
+    const color = interaction.guild.members.me?.roles?.highest?.color || 0x00bfff;
+    const payload = format === 'embed'
+      ? { embeds: [new EmbedBuilder().setColor(color).setDescription(message)] }
+      : { content: message };
+    const sent = await channel.send({ ...payload, allowedMentions: { parse: [] } });
+    await logEvent({ client, guild: interaction.guild, event: {
+      action: 'Bot Message Sent',
+      target: channel.id,
+      executor: interaction.user.id,
+      reason: 'Format: ' + format,
+      metadata: { channelId: channel.id, messageId: sent.id, moderatorId: interaction.user.id }
+    } }).catch(() => {});
+    return InteractionHelper.safeEditReply(interaction, {
+      embeds: [successEmbed('Message Sent', 'Posted in ' + channel + '. [Jump to message](' + sent.url + ')')]
+    });
+  }
 };
