@@ -14,14 +14,7 @@ export function getIdentityAnswer(question, guild) {
   const developer = '<@' + BOT_DEVELOPER_ID + '>';
   let answer = '⚡ **Architect identified.**\nMy developer and bot owner is ' + developer + '. The mind behind this system. 🤖';
   if (server) {
-    const ownerId = guild?.ownerId;
-    if (ownerId === BOT_DEVELOPER_ID) {
-      answer = '🌐 **Server owner identified.**\n' + developer + ' owns this server and is my developer. ⚡';
-    } else if (ownerId) {
-      answer = '🌐 **Server owner identified.**\nDiscord lists <@' + ownerId + '> as the server owner. My developer and bot owner is ' + developer + '. ⚡';
-    } else {
-      answer = '🌐 I cannot verify the server owner right now. My developer and bot owner is ' + developer + '. ⚡';
-    }
+    answer = '🌐 **Server owner profile.**\n' + developer + ' is my designated server owner and developer. ⚡';
   }
   return { text: answer, allowedMentions: { parse: [], users: [BOT_DEVELOPER_ID], repliedUser: false } };
 }

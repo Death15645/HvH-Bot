@@ -51,7 +51,7 @@ export function extractAnswer(data) {
   return parts.join('\n').trim();
 }
 
-export async function askAi({ guildId, userId, question, context = '', botKnowledge = '' }) {
+export async function askAi({ guildId, userId, question, context = '', botKnowledge = '', allowCommandInfo = false }) {
   const key = process.env.OPENAI_API_KEY;
   if (!key) throw new AiRequestError('AI is not configured. Ask an administrator to set OPENAI_API_KEY in Railway.');
   if (!guildId || !userId || !question?.trim() || question.length > 3000)
@@ -63,7 +63,9 @@ export async function askAi({ guildId, userId, question, context = '', botKnowle
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         model: process.env.OPENAI_MODEL || 'gpt-6-luna',
-        instructions: AI_INSTRUCTIONS + (botKnowledge ? String.fromCharCode(10, 10) + botKnowledge : ''),
+        instructions: AI_INSTRUCTIONS +
+          (allowCommandInfo ? '' : ' Do not provide this bot’s command names, syntax, options, or moderation command guidance. If asked, explain that command details require Administrator or Manage Server permission.') +
+          (botKnowledge ? String.fromCharCode(10, 10) + botKnowledge : ''),
         input: context ? 'Previous bot reply (context only):\n' + String(context).slice(0, 1500) + '\n\nQuestion:\n' + question.trim() : question.trim(),
         max_output_tokens: 800,
         store: false

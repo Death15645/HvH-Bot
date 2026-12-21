@@ -55,7 +55,7 @@ export function buildBotKnowledge(client, question, { prefix = '?', context = ''
   }).join('\n');
   return 'Bot name: ' + (client.user?.username || 'Discord bot') +
     '\nConfigured bot developer and owner ID: ' + BOT_DEVELOPER_ID +
-    '\nDiscord server owner ID: ' + (guild?.ownerId || 'Unknown') +
+    '\nDesignated server owner ID: ' + BOT_DEVELOPER_ID +
     '\nPrefix: ' + String(prefix).slice(0, 12) +
     '\nRegistered commands: ' + names +
     '\nRelevant command details:\n' + details.slice(0, 18000) +

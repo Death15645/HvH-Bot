@@ -1,8 +1,7 @@
-import { askAi, AiRequestError, splitAnswer } from './aiAnswers.js';
-import { buildBotKnowledge } from './aiCommandKnowledge.js';
+import { AiRequestError, splitAnswer } from './aiAnswers.js';
+import { answerForMember } from './aiCommandAccess.js';
 import { isCommandEnabled } from './commandAccessService.js';
 import { getCommandPrefix, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
-import { getIdentityAnswer } from './aiIdentity.js';
 import { reactToAiMessage } from '../utils/messageReactions.js';
 import { logger } from '../utils/logger.js';
 
@@ -31,14 +30,24 @@ export async function handleAiChatMessage(message, client, guildConfig) {
     message.reply({ content: text, allowedMentions });
   if (!question) { await reply('Mention me with a question, or reply to one of my messages.'); return true; }
   try {
-    const identity = getIdentityAnswer(question, message.guild);
-    const answer = identity?.text || await askAi({
-      guildId: message.guild.id, userId: message.author.id, question,
-      context: referenced?.content || '',
-      botKnowledge: buildBotKnowledge(client, question, { prefix, context: referenced?.content || '', guildConfig, guild: message.guild })
+    const result = await answerForMember({
+      client, guild: message.guild, member: message.member, guildConfig, question, prefix,
+      context: referenced?.content || ''
     });
-    const chunks = splitAnswer(answer);
-    await reply(chunks[0], identity?.allowedMentions);
+    if (result.privateReply) {
+      try {
+        for (const chunk of splitAnswer(result.text)) await message.author.send({ content: chunk, allowedMentions: { parse: [] } });
+        await reply('🔒 I sent the command details privately.');
+      } catch {
+        await reply('🔒 Enable DMs from this server or use /ask for a private reply.').catch(() => {});
+        return true;
+      }
+      await reactToAiMessage(message);
+      return true;
+    }
+    if (result.denied) { await reply(result.text); return true; }
+    const chunks = splitAnswer(result.text);
+    await reply(chunks[0], result.allowedMentions);
     for (const chunk of chunks.slice(1)) {
       await message.channel.send({ content: chunk, allowedMentions: { parse: [] } });
     }
