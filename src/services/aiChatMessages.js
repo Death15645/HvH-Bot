@@ -34,17 +34,6 @@ export async function handleAiChatMessage(message, client, guildConfig) {
       client, guild: message.guild, member: message.member, guildConfig, question, prefix,
       context: referenced?.content || ''
     });
-    if (result.privateReply) {
-      try {
-        for (const chunk of splitAnswer(result.text)) await message.author.send({ content: chunk, allowedMentions: { parse: [] } });
-        await reply('🔒 I sent the command details privately.');
-      } catch {
-        await reply('🔒 Enable DMs from this server or use /ask for a private reply.').catch(() => {});
-        return true;
-      }
-      await reactToAiMessage(message, result.text);
-      return true;
-    }
     if (result.denied) { await reply(result.text); return true; }
     const chunks = splitAnswer(result.text);
     await reply(chunks[0], result.allowedMentions);

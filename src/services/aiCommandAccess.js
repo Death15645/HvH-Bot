@@ -25,16 +25,16 @@ export function isCommandInfoQuestion(value, client, prefix = '?') {
     /\bwhat (?:can|does) (?:you|this bot|the bot) do\b/.test(text);
 }
 
-export function isPrivateCommandRequest(question, context, client, prefix) {
+export function isCommandInfoRequest(question, context, client, prefix) {
   return isCommandInfoQuestion(question, client, prefix) ||
     (/\b(it|that|this|more|next|how|explain)\b/i.test(question || '') && isCommandInfoQuestion(context, client, prefix));
 }
 
 export async function answerForMember({ client, guild, member, permissions, guildConfig, question, context = '', prefix = '?' }) {
   const identity = getIdentityAnswer(question, guild);
-  if (identity) return { ...identity, privateReply: false };
+  if (identity) return identity;
   const allowed = canViewCommandInfo(member, guild, permissions);
-  const commandInfo = isPrivateCommandRequest(question, context, client, prefix);
+  const commandInfo = isCommandInfoRequest(question, context, client, prefix);
   if (commandInfo && !allowed) return { text: COMMAND_INFO_DENIED, denied: true };
   const safeContext = !allowed && isCommandInfoQuestion(context, client, prefix) ? '' : context;
   const text = await askAi({
@@ -44,7 +44,7 @@ export async function answerForMember({ client, guild, member, permissions, guil
       ? buildBotKnowledge(client, question, { prefix, context: safeContext, guildConfig, guild }) : ''
   });
   if (!commandInfo && isCommandInfoQuestion(text, client, prefix)) {
-    return { text: allowed ? '🔒 Please ask directly about the command so I can answer privately.' : COMMAND_INFO_DENIED, denied: !allowed };
+    return { text: allowed ? '🔒 Please ask directly about the command so I can explain it accurately.' : COMMAND_INFO_DENIED, denied: !allowed };
   }
-  return { text, privateReply: commandInfo };
+  return { text };
 }
