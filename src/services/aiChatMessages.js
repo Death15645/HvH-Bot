@@ -1,6 +1,8 @@
 import { AiRequestError, splitAnswer } from './aiAnswers.js';
 import { answerForMember } from './aiCommandAccess.js';
 import { handleAiAction } from './aiCommandActions.js';
+import { AI_ROLE_DENIED, canUseAi } from './aiRoleAccess.js';
+import { isCommandRoleBlocked } from './commandRoleBlock.js';
 import { isCommandEnabled } from './commandAccessService.js';
 import { getCommandPrefix, isBotOwner, isCommandCategoryEnabled, isMaintenanceMode } from '../config/bot.js';
 import { reactToAiMessage } from '../utils/messageReactions.js';
@@ -29,6 +31,14 @@ export async function handleAiChatMessage(message, client, guildConfig) {
   const question = content.replaceAll('<@' + botId + '>', '').replaceAll('<@!' + botId + '>', '').trim();
   const reply = (text, allowedMentions = { parse: [], repliedUser: false }) =>
     message.reply({ content: text, allowedMentions });
+  if (!canUseAi(message.member, guildConfig, message.guild.id)) {
+    await reply(AI_ROLE_DENIED);
+    return true;
+  }
+  if (isCommandRoleBlocked(guildConfig, message.member, message.guild.id)) {
+    await reply('🔒 Your roles are restricted from using commands.');
+    return true;
+  }
   if (!question) { await reply('Mention me with a question, or reply to one of my messages.'); return true; }
   try {
     if (await handleAiAction({

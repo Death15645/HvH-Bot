@@ -11,6 +11,7 @@ export const GUILD_CONFIG_DEFAULTS = {
     welcomeMessage: BotConfig.welcome?.defaultWelcomeMessage || 'Welcome {user} to {server}!',
     dmOnClose: true,
     blockedCommandRoleIds: [],
+    aiRoleIds: [],
     disabledCommands: {},
     disabledCategories: {},
 };

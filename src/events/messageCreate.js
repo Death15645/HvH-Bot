@@ -28,8 +28,8 @@ export default {
       const automodProcessed = await processAutomodMessage(message, client);
       if (automodProcessed) return;
 
-      if (isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) return;
       if (await handleAiChatMessage(message, client, roleConfig)) return;
+      if (isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) return;
       await handlePrefixCommand(message, client, roleConfig);
 
     } catch (error) {

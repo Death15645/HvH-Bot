@@ -11,7 +11,7 @@ import { getCommandPrefix } from '../config/bot.js';
 import { ResponseCoordinator, buildPrefixUsage } from './responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from './permissionGuard.js';
 import { isImage } from './messageImages.js';
-import { reactToAiMessage, reactToCommandSuccess } from './messageReactions.js';
+import { reactToAiMessage, reactToCommandSuccess, startCommandReaction, clearCommandReaction } from './messageReactions.js';
 
 export { buildPrefixUsage };
 
@@ -310,6 +310,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
   let completed = false;
+  let loadingReaction = null;
 
   try {
     const permissionAllowed = await enforceDefaultCommandPermissions(mockInteraction, command, {
@@ -326,6 +327,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
       return;
     }
 
+    if (commandJson?.name !== 'ask') loadingReaction = await startCommandReaction(message);
     if (command.prefixExecute) {
       await command.prefixExecute(mockInteraction, guildConfig, client);
     } else {
@@ -339,6 +341,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
       source: 'messageAdapter.executePrefixCommand',
     });
   } finally {
+    await clearCommandReaction(loadingReaction, client.user?.id);
     if (completed) {
       if (commandJson?.name === 'ask') await reactToAiMessage(message, mockInteraction._aiReactionText);
       else await reactToCommandSuccess(message);
