@@ -27,7 +27,10 @@ export async function readGuildConfig(client, guildId, context = {}) {
             return normalizeGuildConfig({}, GUILD_CONFIG_DEFAULTS);
         }
 
-        if (typeof client.db.isAvailable === 'function' && !client.db.isAvailable()) {
+        // The database wrapper can still serve reads and writes from memory
+        // when PostgreSQL is unavailable. Keep those reads consistent.
+        if (typeof client.db.isAvailable === 'function' && !client.db.isAvailable() &&
+            client.db.getConnectionType?.() !== 'memory') {
             logger.warn(`PostgreSQL unavailable for readGuildConfig in guild ${guildId}`, {
                 traceId: context.traceId,
                 guildId,

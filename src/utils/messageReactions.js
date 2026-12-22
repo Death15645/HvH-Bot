@@ -1,17 +1,32 @@
 import { pickAiEmoji } from './aiEmojis.js';
+import { logger } from './logger.js';
 
-function reactionEmoji(name, fallback) {
-  const value = process.env[name] || fallback;
-  return value;
+const LOADING_EMOJI = { id: '953719541152759808', name: 'loading', animated: true, fallback: '⏳' };
+const SUCCESS_EMOJI = { id: '865860339278413864', name: 'tick', animated: false, fallback: '✅' };
+const lastWarning = new Map();
+
+async function addCommandReaction(message, emoji) {
+  if (!message?.react) return null;
+  const cached = message.client?.emojis?.cache?.get(emoji.id);
+  const name = cached?.name || emoji.name;
+  const animated = cached?.animated ?? emoji.animated;
+  const custom = `<${animated ? 'a' : ''}:${name}:${emoji.id}>`;
+  try {
+    return await message.react(custom);
+  } catch (error) {
+    const now = Date.now();
+    if (now - (lastWarning.get(emoji.id) || 0) > 300000) {
+      lastWarning.set(emoji.id, now);
+      logger.warn('Custom command emoji unavailable; check emoji access and Add Reactions permission.', {
+        emojiId: emoji.id, discordCode: error?.code
+      });
+    }
+    try { return await message.react(emoji.fallback); } catch { return null; }
+  }
 }
 
-const LOADING_EMOJI = '<a:loading:953719541152759808>';
-const SUCCESS_EMOJI = '<:tick:865860339278413864>';
-
 export async function startCommandReaction(message) {
-  try {
-    return await message?.react(reactionEmoji('PREFIX_LOADING_EMOJI', LOADING_EMOJI));
-  } catch { return null; }
+  return addCommandReaction(message, LOADING_EMOJI);
 }
 
 export async function clearCommandReaction(reaction, botId) {
@@ -27,6 +42,6 @@ export async function reactToAiMessage(message, text = '') {
 }
 
 export async function reactToCommandSuccess(message) {
-  try { await message?.react(reactionEmoji('PREFIX_SUCCESS_EMOJI', SUCCESS_EMOJI)); } catch {}
+  await addCommandReaction(message, SUCCESS_EMOJI);
 }
 

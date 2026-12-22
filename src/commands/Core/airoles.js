@@ -30,8 +30,10 @@ export default {
     else if (action === 'remove') roles.delete(role.id);
     else return fail('Unknown action.');
     await updateGuildConfig(client, interaction.guildId, { aiRoleIds: [...roles] });
+    const memoryOnly = client.db?.getConnectionType?.() === 'memory';
     return InteractionHelper.safeEditReply(interaction, {
-      content: action === 'add' ? 'Role allowed to use AI.' : 'Role removed from AI access.',
+      content: (action === 'add' ? 'Role allowed to use AI.' : 'Role removed from AI access.') +
+        (memoryOnly ? ' ⚠️ Database is in memory mode. This setting will be lost on restart.' : ''),
       allowedMentions: { parse: [] }
     });
   }
