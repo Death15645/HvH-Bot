@@ -11,7 +11,7 @@ import { getCommandPrefix } from '../config/bot.js';
 import { ResponseCoordinator, buildPrefixUsage } from './responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from './permissionGuard.js';
 import { isImage } from './messageImages.js';
-import { reactToAiMessage, reactToCommandSuccess, startCommandReaction, clearCommandReaction } from './messageReactions.js';
+import { startCommandReaction, clearCommandReaction } from './messageReactions.js';
 
 export { buildPrefixUsage };
 
@@ -229,6 +229,9 @@ export function supportsPrefixExecution(command) {
 
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
   let commandArgs = [...args];
+  if (command.data?.name === 'airoles' && ['add', 'remove'].includes(commandArgs[0]?.toLowerCase()) && commandArgs.length > 2) {
+    commandArgs = [commandArgs[0], commandArgs.slice(1).join(' ')];
+  }
   const targetPattern = /^(?:<@!?\d+>|\d{17,20})$/;
   if (command.data?.name === 'dm' && targetPattern.test(commandArgs[0] || '') && commandArgs.length > 1) {
     commandArgs = [commandArgs.slice(1).join(' '), commandArgs[0]];
@@ -309,7 +312,6 @@ export async function executePrefixCommand(command, message, args, client, prefi
   const mockInteraction = createMockInteraction(message, command.data, commandArgs, replyTarget);
   const coordinator = mockInteraction._responseCoordinator;
   const prefix = prefixOverride || getCommandPrefix();
-  let completed = false;
   let loadingReaction = null;
 
   try {
@@ -327,13 +329,12 @@ export async function executePrefixCommand(command, message, args, client, prefi
       return;
     }
 
-    if (commandJson?.name !== 'ask') loadingReaction = await startCommandReaction(message);
+    loadingReaction = await startCommandReaction(message);
     if (command.prefixExecute) {
       await command.prefixExecute(mockInteraction, guildConfig, client);
     } else {
       await command.execute(mockInteraction, guildConfig, client);
     }
-    completed = !mockInteraction._commandFailed;
   } catch (error) {
     await handleInteractionError(mockInteraction, error, {
       type: 'prefix_command',
@@ -342,9 +343,5 @@ export async function executePrefixCommand(command, message, args, client, prefi
     });
   } finally {
     await clearCommandReaction(loadingReaction, client.user?.id);
-    if (completed) {
-      if (commandJson?.name === 'ask') await reactToAiMessage(message, mockInteraction._aiReactionText);
-      else await reactToCommandSuccess(message);
-    }
   }
 }

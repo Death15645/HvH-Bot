@@ -4,7 +4,6 @@ import { answerForMember } from '../../services/aiCommandAccess.js';
 import { handleAiAction } from '../../services/aiCommandActions.js';
 import { AI_ROLE_DENIED, canUseAi } from '../../services/aiRoleAccess.js';
 import { isCommandRoleBlocked } from '../../services/commandRoleBlock.js';
-import { reactToAiMessage } from '../../utils/messageReactions.js';
 import { getCommandPrefix } from '../../config/bot.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
@@ -48,10 +47,6 @@ export default {
       if (result.denied) interaction._commandFailed = true;
       if (!await InteractionHelper.safeEditReply(interaction, first)) return;
       for (const chunk of chunks.slice(1)) await interaction.followUp(payload(chunk));
-      if (!interaction._isPrefixCommand) {
-        const reply = await interaction.fetchReply().catch(() => null);
-        await reactToAiMessage(reply, result.text);
-      }
     } catch (error) {
       if (!(error instanceof AiRequestError)) throw error;
       return replyUserError(interaction, { type: ErrorTypes.USER_INPUT, message: error.message });

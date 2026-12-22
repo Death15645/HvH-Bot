@@ -1,8 +1,7 @@
 import { pickAiEmoji } from './aiEmojis.js';
 import { logger } from './logger.js';
 
-const LOADING_EMOJI = { id: '953719541152759808', name: 'loading', animated: true, fallback: '⏳' };
-const SUCCESS_EMOJI = { id: '865860339278413864', name: 'tick', animated: false, fallback: '✅' };
+const LOADING_EMOJI = { id: '953719541152759808', name: 'loading', animated: true };
 const lastWarning = new Map();
 
 async function addCommandReaction(message, emoji) {
@@ -21,7 +20,7 @@ async function addCommandReaction(message, emoji) {
         emojiId: emoji.id, discordCode: error?.code
       });
     }
-    try { return await message.react(emoji.fallback); } catch { return null; }
+    return null;
   }
 }
 
@@ -41,7 +40,4 @@ export async function reactToAiMessage(message, text = '') {
   try { await message?.react(pickAiEmoji(text || message?.content || '')); } catch {}
 }
 
-export async function reactToCommandSuccess(message) {
-  await addCommandReaction(message, SUCCESS_EMOJI);
-}
 
