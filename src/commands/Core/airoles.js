@@ -38,7 +38,6 @@ export default {
     const fail = message => replyUserError(interaction, { type: ErrorTypes.PERMISSION, message });
     if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
       return fail('Administrator permission is required.');
-    return InteractionHelper.safeEditReply(interaction, { content: 'AI is owner-only right now, so AI roles have no effect.' });
     const action = interaction.options.getSubcommand();
     const config = await getGuildConfig(client, interaction.guildId);
     const roles = new Set(config.aiRoleIds || []);

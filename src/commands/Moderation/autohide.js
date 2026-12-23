@@ -1,4 +1,4 @@
-import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } from 'discord.js';
+import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType } from 'discord.js';
 import { getAutoHideConfig, updateAutoHideConfig } from '../../services/emergencyChannelPrivacy.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 
