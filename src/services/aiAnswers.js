@@ -60,19 +60,35 @@ export async function withAiSlot(guildId, userId, work) {
   finally { active--; }
 }
 
+// Uses Groq when GROQ_API_KEY is set, otherwise OpenAI.
+function provider() {
+  if (process.env.GROQ_API_KEY) return { groq: true, key: process.env.GROQ_API_KEY,
+    url: 'https://api.groq.com/openai/v1/responses', model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b' };
+  return { groq: false, key: process.env.OPENAI_API_KEY,
+    url: 'https://api.openai.com/v1/responses', model: process.env.OPENAI_MODEL || 'gpt-6-luna' };
+}
+
 export async function createResponse(body) {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key) throw new AiRequestError('AI is not configured. Ask an administrator to set OPENAI_API_KEY in Railway.');
+  const { groq, key, url, model } = provider();
+  if (!key) throw new AiRequestError('AI is not configured. Set GROQ_API_KEY or OPENAI_API_KEY in Railway.');
+  const payload = { model, store: false, ...body };
+  if (groq) {
+    // Groq's Responses API rejects these, and reasoning items are not sent back to it.
+    delete payload.store;
+    delete payload.include;
+    payload.input = payload.input.filter(item => item.type !== 'reasoning');
+  }
   try {
-    const response = await fetch('https://api.openai.com/v1/responses', {
+    const response = await fetch(url, {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: process.env.OPENAI_MODEL || 'gpt-6-luna', store: false, ...body }),
+      body: JSON.stringify(payload),
       signal: AbortSignal.timeout(60000)
     });
     if (!response.ok) {
-      logger.error('OpenAI request failed: ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 500));
-      if (response.status === 429) throw new AiRequestError('The AI API rate or usage limit was reached. Check billing and limits.');
+      logger.error('AI request failed: ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 500));
+      if (response.status === 413) throw new AiRequestError('This request is too large for the AI plan\'s tokens-per-minute limit.');
+      if (response.status === 429) throw new AiRequestError('The AI API rate or usage limit was reached. Wait a minute or check your plan limits.');
       if (response.status === 401 || response.status === 403) throw new AiRequestError('The AI API key or model access needs attention.');
       throw new AiRequestError('The AI service could not complete the request. Please try again later.');
     }
