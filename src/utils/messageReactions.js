@@ -1,31 +1,34 @@
+import { fileURLToPath } from 'url';
 import { pickAiEmoji } from './aiEmojis.js';
 import { logger } from './logger.js';
 
-const LOADING_EMOJI = { id: '953719541152759808', name: 'loading', animated: true };
-const lastWarning = new Map();
+// The bot owns this emoji (application emoji), so it works in every server.
+const EMOJI_NAME = 'hvh_loading';
+const EMOJI_FILE = fileURLToPath(new URL('../../assets/loading.gif', import.meta.url));
+const FALLBACK = '\u23F3';
+let loadingEmoji = null;
 
-async function addCommandReaction(message, emoji) {
-  if (!message?.react) return null;
-  const cached = message.client?.emojis?.cache?.get(emoji.id);
-  const name = cached?.name || emoji.name;
-  const animated = cached?.animated ?? emoji.animated;
-  const custom = `<${animated ? 'a' : ''}:${name}:${emoji.id}>`;
-  try {
-    return await message.react(custom);
-  } catch (error) {
-    const now = Date.now();
-    if (now - (lastWarning.get(emoji.id) || 0) > 300000) {
-      lastWarning.set(emoji.id, now);
-      logger.warn('Custom command emoji unavailable; check emoji access and Add Reactions permission.', {
-        emojiId: emoji.id, discordCode: error?.code
-      });
-    }
-    return null;
-  }
+export function loadLoadingEmoji(client) {
+  if (!loadingEmoji) loadingEmoji = (async () => {
+    const all = await client.application.emojis.fetch();
+    const emoji = all.find(e => e.name === EMOJI_NAME) ||
+      await client.application.emojis.create({ name: EMOJI_NAME, attachment: EMOJI_FILE });
+    return emoji.toString();
+  })().catch(error => {
+    loadingEmoji = null;
+    logger.warn('Could not set up the loading emoji: ' + error.message);
+    return FALLBACK;
+  });
+  return loadingEmoji;
 }
 
 export async function startCommandReaction(message) {
-  return addCommandReaction(message, LOADING_EMOJI);
+  if (!message?.react) return null;
+  try { return await message.react(await loadLoadingEmoji(message.client)); }
+  catch (error) {
+    logger.warn('Could not add the loading reaction; check Add Reactions permission.', { discordCode: error?.code });
+    return null;
+  }
 }
 
 export async function clearCommandReaction(reaction, botId) {

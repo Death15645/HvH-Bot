@@ -85,12 +85,15 @@ async function hideUnlocked(guild, client, actor) {
   const existing = normalizeState(await client.db.get(stateKey(guild.id)), guild.id);
   const state = existing || { version: 2, active: true, guildId: guild.id, createdAt: new Date().toISOString(), channels: [] };
   const channels = await channelsFor(guild);
+  const reportId = (await client.db.get(autoKey(guild.id)))?.reportChannelId;
   const saved = new Map(state.channels.map(c => [c.id, c]));
   const plans = [];
   let failed = 0;
   // Capture every channel before changing categories or synchronized channels.
   for (const channel of channels) {
     if (channel.id === state.incidentChannelId) continue;
+    // A report channel that is already private stays as it is, so moderators can still read it.
+    if (channel.id === reportId && !channel.permissionsFor(guild.roles.everyone)?.has(VIEW)) continue;
     try {
       const inherited = existing && channel.permissionsLocked && saved.get(channel.parentId);
       const plan = planHide(channel, guild, saved.get(channel.id) || inherited || null);
@@ -210,7 +213,7 @@ async function handleAutoHideIncident(guild, client, userId, config, result) {
   const state = normalizeState(await client.db.get(key), guild.id);
   if (!state) return;
   // A saved incident can survive a restart while the server is still hidden.
-  if (state.incidentChannelId) return;
+  if (state.incidentChannelId || state.reportedAt) return;
   let punishment = config.clearRoles ? 'Role clearing could not be applied.' : 'Role clearing is disabled.';
   if (config.clearRoles) {
     try {
@@ -226,23 +229,23 @@ async function handleAutoHideIncident(guild, client, userId, config, result) {
       }
     } catch (error) { logger.error('Could not clear AutoHide roles', error); }
   }
+  const text = '\u{1F6E1}\uFE0F **AutoHide triggered**\nMass-ping activity was detected from <@' + userId + '>. ' + punishment + '\n' +
+    (result.failed ? 'Failed to secure ' + result.failed + ' channel(s). Check my permissions.' : 'Channel access has been restricted.') +
+    '\nUse /unhide to restore access.';
   try {
-    const botId = guild.members.me.id;
-    const channel = await guild.channels.create({
-      name: 'HvH Antinuke', type: ChannelType.GuildText,
-      permissionOverwrites: [
-        { id: guild.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory],
-          deny: [PermissionFlagsBits.SendMessages, PermissionFlagsBits.SendMessagesInThreads, PermissionFlagsBits.CreatePublicThreads, PermissionFlagsBits.CreatePrivateThreads] },
-        { id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }
-      ], reason: 'AutoHide mass-ping incident'
-    });
-    state.incidentChannelId = channel.id;
-    try { await save(client, key, state); }
-    catch (error) { await channel.delete('Could not save AutoHide incident').catch(() => {}); throw error; }
-    await channel.send({ content: 'Mass-ping activity was detected from <@' + userId + '>. ' + punishment + '\n' +
-      (result.failed ? 'Some channels could not be secured. An administrator should check the bot’s permissions. ' : 'Channel access has been restricted. ') +
-      'Please wait for the server owner or an authorized administrator to restore access.', allowedMentions: { parse: [] } });
-  } catch (error) { logger.error('Could not publish AutoHide incident channel', error); }
+    const channel = config.reportChannelId
+      ? await guild.channels.fetch(config.reportChannelId).catch(() => null) : null;
+    let sent = null;
+    if (channel?.isTextBased?.()) sent = await channel.send({ content: text, allowedMentions: { parse: [] } })
+      .catch(error => { logger.error('Could not post the AutoHide report', error); return null; });
+    // Without a working report channel, tell the server owner directly.
+    if (!sent) {
+      const owner = await guild.members.fetch(guild.ownerId);
+      await owner.send({ content: text + '\n(Server: ' + guild.name + '. Set a report channel with /autohide logs.)', allowedMentions: { parse: [] } });
+    }
+    state.reportedAt = new Date().toISOString();
+    await save(client, key, state);
+  } catch (error) { logger.error('Could not send the AutoHide report', error); }
 }
 function clearMassPingWindows(guildId) {
   for (const key of massPingWindows.keys()) if (key.startsWith(guildId + ':')) massPingWindows.delete(key);

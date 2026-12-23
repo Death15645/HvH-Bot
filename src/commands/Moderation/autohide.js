@@ -10,6 +10,9 @@ export default {
       .addBooleanOption(o => o.setName('clear_roles').setDescription('Remove manageable roles from the sender permanently'))
       .addUserOption(o => o.setName('bypass').setDescription('User exempt from triggering AutoHide')))
     .addSubcommand(s => s.setName('disable').setDescription('Disarm AutoHide; use /unhide to restore channels'))
+    .addSubcommand(s => s.setName('logs').setDescription('Choose the channel for AutoHide reports')
+      .addChannelOption(o => o.setName('channel').setDescription('Report channel').setRequired(true)
+        .addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement)))
     .addSubcommand(s => s.setName('status').setDescription('Show AutoHide settings'))
     .addSubcommand(s => s.setName('bypass-add').setDescription('Exempt a user')
       .addUserOption(o => o.setName('user').setDescription('User to exempt').setRequired(true)))
@@ -28,8 +31,18 @@ export default {
       const bypass = new Set(config.bypassUserIds || []);
       if (action === 'status') return reply('AutoHide: ' + (config.enabled ? 'armed' : 'disarmed') +
         '\nTrigger: ' + (config.massPingThreshold ?? 1) + ' @everyone/@here messages per sender in ' + (config.massPingSeconds ?? 10) + ' seconds.' +
+        '\nReport channel: ' + (config.reportChannelId ? '<#' + config.reportChannelId + '>' : 'Not set (reports go to the owner by DM)') +
         '\nClear roles: ' + (config.clearRoles ? 'Enabled' : 'Disabled') +
         '\nBypass: ' + ([...bypass].map(id => '<@' + id + '>').join(', ') || 'None'));
+      if (action === 'logs') {
+        const channel = await interaction.options.getChannel('channel');
+        if (!channel || channel.guildId !== interaction.guildId || !channel.isTextBased?.())
+          return reply('Choose a text channel in this server.');
+        if (!channel.permissionsFor(interaction.guild.members.me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]))
+          return reply('I need View Channel and Send Messages in that channel.');
+        await updateAutoHideConfig(client, interaction.guildId, { reportChannelId: channel.id });
+        return reply('AutoHide reports will be posted in <#' + channel.id + '>.');
+      }
       if (action === 'enable') {
         const user = interaction.options.getUser('bypass');
         if (user) bypass.add(user.id);

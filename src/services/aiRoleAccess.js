@@ -1,8 +1,8 @@
-export const AI_ROLE_DENIED = '🔒 AI features are available only to members with an authorized role. Ask a server administrator about AI access.';
+import { BOT_DEVELOPER_ID } from './aiIdentity.js';
 
-export function canUseAi(member, config, guildId) {
-  const allowed = new Set((config?.aiRoleIds || []).map(String).filter(id => id !== String(guildId)));
-  if (!member || !allowed.size) return false;
-  const roles = Array.isArray(member.roles) ? member.roles : [...(member.roles?.cache?.keys() || [])];
-  return roles.some(role => allowed.has(String(role)));
+export const AI_OWNER_ID = process.env.AI_OWNER_ID || BOT_DEVELOPER_ID;
+export const AI_ROLE_DENIED = '\u{1F512} My AI features are currently reserved for my owner.';
+
+export function canUseAi(member) {
+  return (member?.id || member?.user?.id) === AI_OWNER_ID;
 }

@@ -1,4 +1,4 @@
-// Display attribution only. This ID grants no bot or Discord permissions.
+// Credited developer. Also the default AI owner (see aiRoleAccess.js).
 export const BOT_DEVELOPER_ID = '1445634083949510688';
 
 export function getIdentityAnswer(question, guild) {
@@ -14,7 +14,12 @@ export function getIdentityAnswer(question, guild) {
   const developer = '<@' + BOT_DEVELOPER_ID + '>';
   let answer = '⚡ **Architect identified.**\nMy developer and bot owner is ' + developer + '. The mind behind this system. 🤖';
   if (server) {
-    answer = '🌐 **Server owner profile.**\n' + developer + ' is my designated server owner and developer. ⚡';
+    const ownerId = guild?.ownerId;
+    if (!ownerId) return { text: 'Ask me that inside a server.' };
+    return {
+      text: '🌐 **Server owner profile.**\n<@' + ownerId + '> is the owner of this server' + (ownerId === BOT_DEVELOPER_ID ? ' and my developer' : '') + '. ⚡',
+      allowedMentions: { parse: [], users: [ownerId], repliedUser: false }
+    };
   }
   return { text: answer, allowedMentions: { parse: [], users: [BOT_DEVELOPER_ID], repliedUser: false } };
 }

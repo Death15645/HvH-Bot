@@ -1,7 +1,6 @@
 import { SlashCommandBuilder } from 'discord.js';
 import { AiRequestError, splitAnswer } from '../../services/aiAnswers.js';
-import { answerForMember } from '../../services/aiCommandAccess.js';
-import { handleAiAction } from '../../services/aiCommandActions.js';
+import { runAgent } from '../../services/aiAgent.js';
 import { AI_ROLE_DENIED, canUseAi } from '../../services/aiRoleAccess.js';
 import { isCommandRoleBlocked } from '../../services/commandRoleBlock.js';
 import { getCommandPrefix } from '../../config/bot.js';
@@ -30,21 +29,15 @@ export default {
       return InteractionHelper.safeEditReply(interaction, { content: '🔒 Your roles are restricted from using commands.' });
     }
     try {
-      if (await handleAiAction({
+      const result = await runAgent({
         client, guild: interaction.guild, member: interaction.member, channel: interaction.channel,
-        source: interaction._responseCoordinator?.message, question, prefix,
-        sendProposal: payload => interaction.editReply(payload)
-      })) return;
-      const result = await answerForMember({
-        client, guild: interaction.guild, member: interaction.member, permissions: interaction.memberPermissions,
-        guildConfig, question, prefix
+        source: interaction._responseCoordinator?.message, question, prefix
       });
       if (interaction._isPrefixCommand) interaction._aiReactionText = result.text;
       const chunks = splitAnswer(result.text);
       const payload = content => ({ content, allowedMentions: { parse: [] } });
       const first = payload(chunks[0]);
       if (result.allowedMentions) first.allowedMentions = result.allowedMentions;
-      if (result.denied) interaction._commandFailed = true;
       if (!await InteractionHelper.safeEditReply(interaction, first)) return;
       for (const chunk of chunks.slice(1)) await interaction.followUp(payload(chunk));
     } catch (error) {
