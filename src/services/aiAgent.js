@@ -8,7 +8,7 @@ import { assertAllowed, isMaster, takeQuota } from './aiAgentRules.js';
 import { EXTRA_TOOLS, extraActions } from './aiAgentExtraTools.js';
 import { getIdentityAnswer } from './aiIdentity.js';
 import { installOptions, mayRun, resolveOptions, resolvePlanDefinition } from './aiCommandActions.js';
-import { AUTOMOD_ACTIONS, AUTOMOD_RULES, getAutomodConfig, saveAutomodConfig, normalizeBannedWord } from './automodService.js';
+import { AUTOMOD_MODES, AUTOMOD_PUNISHMENTS, AUTOMOD_RULES, getAutomodConfig, saveAutomodConfig, normalizeBannedWord, syncNativeRules } from './automodService.js';
 import { getAutoHideConfig, updateAutoHideConfig } from './emergencyChannelPrivacy.js';
 import { getGuildConfig } from './config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
@@ -54,7 +54,7 @@ export const TOOLS = [
   tool('unban_member', 'Unban one user.', { user_id: str('User ID') }, ['user_id']),
   tool('send_message', 'Post a message in a channel. Pings never notify.', { channel_id: str('Channel ID'), content: str('Text') }, ['channel_id', 'content']),
   tool('purge_messages', 'Delete up to 100 recent messages (newer than 14 days) in one channel.', { channel_id: str('Channel ID'), count: int('1 to 100') }, ['channel_id', 'count']),
-  tool('set_automod_rule', 'Configure one automod rule.', { rule: { type: 'string', enum: Object.keys(AUTOMOD_RULES) }, enabled: bool('On or off'), action: { type: 'string', enum: AUTOMOD_ACTIONS }, threshold: int('Limit'), window_seconds: int('1 to 30'), timeout_minutes: int('1 to 40320') }, ['rule']),
+  tool('set_automod_rule', 'Configure one automod rule. threshold and window_seconds apply only to counting rules.', { rule: { type: 'string', enum: Object.keys(AUTOMOD_RULES) }, enabled: bool('On or off'), mode: { type: 'string', enum: AUTOMOD_MODES }, punishment: { type: 'string', enum: AUTOMOD_PUNISHMENTS }, mute_minutes: int('1 to 40320'), threshold: int('Allowed messages, mentions, words or emojis'), window_seconds: int('1 to 60'), log_channel_id: str('Log channel ID') }, ['rule']),
   tool('banned_word', 'Add or remove one banned word.', { action: { type: 'string', enum: ['add', 'remove'] }, word: str('Word or phrase') }, ['action', 'word']),
   tool('set_autohide', 'Configure AutoHide, including its report channel.', { enabled: bool('Armed'), pings: int('1 to 100'), seconds: int('1 to 3600'), clear_roles: bool('Remove offender roles'), report_channel_id: str('Report channel ID') }),
   ...EXTRA_TOOLS,
@@ -153,7 +153,7 @@ const actions = {
     const read = work => work.catch(error => ({ unavailable: error.message }));
     const id = ctx.guild.id;
     return {
-      notes: 'Automod: each rule has its own action (delete, warn, timeout, kick, ban). Disabled rules do nothing. Administrators and bypass roles/channels are exempt. Non-delete punishments have a 30 second per-user cooldown.',
+      notes: 'Automod: each rule has a mode (delete or block), a punishment (none, mute, kick, ban) and its own log channel. Disabled rules do nothing. Administrators and bypass roles/channels are exempt. Punishments have a 30 second per-user cooldown.',
       automod: await read(getAutomodConfig(ctx.client, id)),
       autohide: await read(getAutoHideConfig(ctx.client, id)),
       welcome: await read(getWelcomeConfig(ctx.client, id)),
@@ -244,15 +244,19 @@ const actions = {
   },
   async set_automod_rule(ctx, a) {
     if (!AUTOMOD_RULES[a.rule]) throw new Error('Unknown rule.');
-    const config = structuredClone(await getAutomodConfig(ctx.client, ctx.guild.id));
+    const config = await getAutomodConfig(ctx.client, ctx.guild.id);
     const rule = config.rules[a.rule];
-    if (a.enabled !== undefined) rule.enabled = a.enabled === true;
-    if (AUTOMOD_ACTIONS.includes(a.action)) rule.action = a.action;
-    if (a.threshold !== undefined) rule.threshold = clamp(a.threshold, 1, a.rule === 'masscaps' ? 100 : 5000);
-    if (a.window_seconds !== undefined) rule.windowSeconds = clamp(a.window_seconds, 1, 30);
-    if (a.timeout_minutes !== undefined) rule.durationMinutes = clamp(a.timeout_minutes, 1, 40320);
-    await saveAutomodConfig(ctx.client, ctx.guild.id, config);
-    return { rule: a.rule, ...rule };
+    for (const [arg, field] of [['enabled', 'enabled'], ['mode', 'mode'], ['punishment', 'punishment'], ['mute_minutes', 'muteMinutes'], ['threshold', 'threshold'], ['window_seconds', 'windowSeconds']]) {
+      if (a[arg] !== undefined) rule[field] = a[arg];
+    }
+    if (a.log_channel_id) {
+      const channel = await channelOf(ctx, a.log_channel_id);
+      if (!channel.isTextBased()) throw new Error('That is not a text channel.');
+      rule.logChannelId = channel.id;
+    }
+    const saved = await saveAutomodConfig(ctx.client, ctx.guild.id, config);
+    const problems = await syncNativeRules(ctx.client, ctx.guild);
+    return { rule: a.rule, ...saved.rules[a.rule], problems };
   },
   async banned_word(ctx, a) {
     const word = String(a.word).trim().slice(0, 100);
@@ -265,7 +269,7 @@ const actions = {
       config.words.push(word);
     }
     await saveAutomodConfig(ctx.client, ctx.guild.id, config);
-    return 'Banned words updated.';
+    return { updated: true, problems: await syncNativeRules(ctx.client, ctx.guild) };
   },
   async set_autohide(ctx, a) {
     const update = {};

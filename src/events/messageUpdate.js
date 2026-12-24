@@ -1,5 +1,6 @@
 import { checkAutoHide } from '../services/emergencyChannelPrivacy.js';
 import { Events } from 'discord.js';
+import { processAutomodMessage } from '../services/automodService.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { logger } from '../utils/logger.js';
 import { formatLogLine } from '../utils/logging/logEmbeds.js';
@@ -16,6 +17,7 @@ export default {
 
       if (!oldMessage.partial) void checkAutoHide(newMessage, newMessage.client, oldMessage).catch(error => logger.error('AutoHide edit check failed', error));
       if (oldMessage.content === newMessage.content) return;
+      void processAutomodMessage(newMessage, newMessage.client, { edited: true });
 
       const metaLines = [
         formatLogLine('Channel', newMessage.channel ? `${newMessage.channel.name} ${newMessage.channel.toString()}` : 'Unknown'),

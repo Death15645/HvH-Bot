@@ -1,79 +1,118 @@
 import { PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
 
+// limit: what the rule counts. window: counted over time. native: Discord can block it before it is posted.
 export const AUTOMOD_RULES = {
-  invites: { label: 'Discord invites', threshold: 1, windowSeconds: 5 },
-  links: { label: 'Links', threshold: 1, windowSeconds: 5 },
-  spam: { label: 'Message spam', threshold: 5, windowSeconds: 5 },
-  mentions: { label: 'Mass mentions', threshold: 5, windowSeconds: 5 },
-  longtext: { label: 'Long messages', threshold: 1500, windowSeconds: 5 },
-  bannedwords: { label: 'Banned words', threshold: 1, windowSeconds: 5 },
-  masscaps: { label: 'Excessive capitals', threshold: 80, windowSeconds: 5 },
-  emojispam: { label: 'Emoji spam', threshold: 10, windowSeconds: 5 },
+  invites: { label: 'Discord invites', native: true },
+  links: { label: 'Links', native: true },
+  spam: { label: 'Message spam', unit: 'messages', threshold: 5, windowSeconds: 5 },
+  mentions: { label: 'Mention spam', unit: 'mentions', threshold: 5, windowSeconds: 10 },
+  longtext: { label: 'Long text', unit: 'words', threshold: 300 },
+  bannedwords: { label: 'Banned words', native: true },
+  emojispam: { label: 'Emoji spam', unit: 'emojis', threshold: 10, windowSeconds: 10 }
 };
+export const AUTOMOD_MODES = ['delete', 'block'];
+export const AUTOMOD_PUNISHMENTS = ['none', 'mute', 'kick', 'ban'];
 
-export const AUTOMOD_ACTIONS = ['delete', 'warn', 'timeout', 'kick', 'ban'];
-
-const CONFIG_KEY = (guildId) => `guild:${guildId}:automod`;
-const DEFAULT_CONFIG = {
-  rules: Object.fromEntries(Object.keys(AUTOMOD_RULES).map((name) => [name, {
-    enabled: false,
-    action: name === 'spam' ? 'timeout' : 'delete',
-    threshold: AUTOMOD_RULES[name].threshold,
-    windowSeconds: AUTOMOD_RULES[name].windowSeconds,
-    durationMinutes: 10,
-  }])),
-  words: [],
-  bypassRoleIds: [],
-  bypassChannelIds: [],
+const CONFIG_KEY = guildId => `guild:${guildId}:automod`;
+const INVITE = /(?:discord\.gg|discord(?:app)?\.com\/invite|dsc\.gg)\/[\w-]+/iu;
+const LINK = /(?:https?:\/\/|www\.)\S+|(?<![@\p{L}\p{N}])(?:[\p{L}\p{N}-]+\.)+(?:com|net|org|gg|io|me|xyz|in|co|app|dev|tv|ru|info|shop|site|online|link|ly)(?![\p{L}\p{N}])/iu;
+const NATIVE_PATTERNS = {
+  invites: ['(?i)(discord\\.gg|discord(app)?\\.com/invite|dsc\\.gg)/[a-z0-9-]+'],
+  links: ['(?i)(https?://|www\\.)\\S+']
 };
+const history = new Map();
+const cooldowns = new Map();
+const cache = new Map();
 
-const messageHistory = new Map();
-const punishmentCooldowns = new Map();
-const configCache = new Map();
-const CONFIG_CACHE_TTL_MS = 10_000;
-const EMOJI_PATTERN = /\p{Extended_Pictographic}/gu;
-const URL_PATTERN = /(?:https?:\/\/|www\.)\S+|(?<![@\p{L}\p{N}])(?:[\p{L}\p{N}-]+\.)+[a-z]{2,}(?:\/\S*)?/iu;
-const INVITE_PATTERN = /(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/[\w-]+/iu;
+const clamp = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.trunc(Number(value)))) : fallback;
+
+function normalizeRule(name, raw = {}, legacy = false) {
+  const spec = AUTOMOD_RULES[name];
+  // Settings saved by the previous automod used "action" for the punishment.
+  const oldPunishment = { timeout: 'mute', kick: 'kick', ban: 'ban' }[raw.action];
+  return {
+    enabled: raw.enabled === true,
+    mode: AUTOMOD_MODES.includes(raw.mode) ? raw.mode : 'delete',
+    punishment: AUTOMOD_PUNISHMENTS.includes(raw.punishment) ? raw.punishment : oldPunishment || 'none',
+    muteMinutes: clamp(raw.muteMinutes ?? raw.durationMinutes, 10, 1, 40320),
+    logChannelId: typeof raw.logChannelId === 'string' ? raw.logChannelId : null,
+    nativeRuleId: typeof raw.nativeRuleId === 'string' ? raw.nativeRuleId : null,
+    // Old long-text limits counted characters, so they are not carried over.
+    threshold: spec.threshold ? clamp(legacy && name === 'longtext' ? undefined : raw.threshold, spec.threshold, 1, 2000) : 1,
+    windowSeconds: spec.windowSeconds ? clamp(raw.windowSeconds, spec.windowSeconds, 1, 60) : 0
+  };
+}
 
 function normalizeConfig(raw) {
   const config = raw && typeof raw === 'object' ? raw : {};
-  const rules = {};
-  for (const [name, defaults] of Object.entries(DEFAULT_CONFIG.rules)) {
-    const value = config.rules?.[name] || {};
-    rules[name] = {
-      ...defaults,
-      ...value,
-      enabled: value.enabled === true,
-      action: AUTOMOD_ACTIONS.includes(value.action) ? value.action : defaults.action,
-      threshold: Number.isFinite(Number(value.threshold)) ? Number(value.threshold) : defaults.threshold,
-      windowSeconds: Number.isFinite(Number(value.windowSeconds)) ? Number(value.windowSeconds) : defaults.windowSeconds,
-      durationMinutes: Number.isFinite(Number(value.durationMinutes)) ? Number(value.durationMinutes) : defaults.durationMinutes,
-    };
-  }
+  const legacy = config.version !== 2;
+  const strings = list => Array.isArray(list) ? list.filter(item => typeof item === 'string') : [];
   return {
-    rules,
-    words: Array.isArray(config.words) ? config.words.filter((word) => typeof word === 'string') : [],
-    bypassRoleIds: Array.isArray(config.bypassRoleIds) ? config.bypassRoleIds : [],
-    bypassChannelIds: Array.isArray(config.bypassChannelIds) ? config.bypassChannelIds : [],
+    version: 2,
+    rules: Object.fromEntries(Object.keys(AUTOMOD_RULES).map(name => [name, normalizeRule(name, config.rules?.[name], legacy)])),
+    words: strings(config.words),
+    bypassRoleIds: strings(config.bypassRoleIds),
+    bypassChannelIds: strings(config.bypassChannelIds)
   };
 }
 
 export async function getAutomodConfig(client, guildId) {
-  if (!client.db || typeof client.db.get !== 'function') throw new Error('Database is unavailable.');
-  const cached = configCache.get(guildId);
-  if (cached && Date.now() - cached.loadedAt < CONFIG_CACHE_TTL_MS) return cached.value;
-  const value = normalizeConfig(await client.db.get(CONFIG_KEY(guildId), DEFAULT_CONFIG));
-  configCache.set(guildId, { value, loadedAt: Date.now() });
-  return value;
+  if (!client.db?.get) throw new Error('Database is unavailable.');
+  const cached = cache.get(guildId);
+  if (cached && Date.now() - cached.at < 10_000) return structuredClone(cached.value);
+  const value = normalizeConfig(await client.db.get(CONFIG_KEY(guildId), null));
+  cache.set(guildId, { value, at: Date.now() });
+  return structuredClone(value);
 }
 
 export async function saveAutomodConfig(client, guildId, config) {
-  if (!client.db || typeof client.db.set !== 'function') throw new Error('Database is unavailable.');
-  const value = normalizeConfig(config);
+  if (!client.db?.set) throw new Error('Database is unavailable.');
+  const value = normalizeConfig({ ...config, version: 2 });
   await client.db.set(CONFIG_KEY(guildId), value);
-  configCache.set(guildId, { value, loadedAt: Date.now() });
-  return value;
+  cache.set(guildId, { value, at: Date.now() });
+  return structuredClone(value);
+}
+
+// Creates, updates or removes the Discord AutoMod rules used by "block" mode.
+// Returns a list of problems; the bot still deletes matches itself when blocking is unavailable.
+export async function syncNativeRules(client, guild) {
+  const config = await getAutomodConfig(client, guild.id);
+  const problems = [];
+  let existing;
+  try { existing = await guild.autoModerationRules.fetch(); }
+  catch { return ['Blocking needs my Manage Server permission.']; }
+  for (const [name, spec] of Object.entries(AUTOMOD_RULES)) {
+    if (!spec.native) continue;
+    const rule = config.rules[name];
+    const title = 'HvH Automod: ' + name;
+    const current = existing.get(rule.nativeRuleId) || existing.find(item => item.name === title);
+    const words = name === 'bannedwords' ? config.words.filter(word => word.length <= 60) : [];
+    const wanted = rule.enabled && rule.mode === 'block' && (name !== 'bannedwords' || words.length);
+    try {
+      if (!wanted) {
+        if (current) await current.delete('Automod blocking turned off');
+        rule.nativeRuleId = null;
+        continue;
+      }
+      const data = {
+        name: title,
+        enabled: true,
+        triggerMetadata: name === 'bannedwords' ? { keywordFilter: words } : { regexPatterns: NATIVE_PATTERNS[name] },
+        actions: [{ type: 1 }], // block the message
+        exemptRoles: config.bypassRoleIds.filter(id => guild.roles.cache.has(id)).slice(0, 20),
+        exemptChannels: config.bypassChannelIds.filter(id => guild.channels.cache.has(id)).slice(0, 50)
+      };
+      const saved = current ? await current.edit(data)
+        : await guild.autoModerationRules.create({ ...data, eventType: 1, triggerType: 1 });
+      rule.nativeRuleId = saved.id;
+    } catch (error) {
+      logger.warn(`Could not sync AutoMod rule ${name}: ${error.message}`);
+      problems.push(`Discord would not set up blocking for ${spec.label}: ${error.message}`);
+    }
+  }
+  await saveAutomodConfig(client, guild.id, config);
+  return problems;
 }
 
 export function normalizeBannedWord(value) {
@@ -81,139 +120,125 @@ export function normalizeBannedWord(value) {
 }
 
 function hasBannedWord(content, words) {
-  const normalizedContent = String(content || '').normalize('NFKC').toLocaleLowerCase();
-  for (const word of words) {
-    const normalizedWord = normalizeBannedWord(word);
-    if (!normalizedWord) continue;
-    const letters = [...normalizedWord].map((character) => character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-    const spacedPattern = new RegExp(`(?:^|[^\\p{L}\\p{N}])${letters.join('[\\W_]*')}(?:$|[^\\p{L}\\p{N}])`, 'iu');
-    if (spacedPattern.test(normalizedContent)) return word;
-  }
-  return null;
+  const text = content.normalize('NFKC').toLocaleLowerCase();
+  return words.some(word => {
+    const letters = [...normalizeBannedWord(word)];
+    // Also catches spaced or punctuated spellings such as b.a.d
+    return letters.length > 0 && new RegExp(`(?<![\\p{L}\\p{N}])${letters.join('[^\\p{L}\\p{N}]*')}(?![\\p{L}\\p{N}])`, 'u').test(text);
+  });
 }
 
-function isBypassed(message, config) {
-  if (message.member?.permissions?.has(PermissionFlagsBits.Administrator)) return true;
-  if (
-    config.bypassChannelIds.includes(message.channel.id) ||
-    (message.channel.parentId && config.bypassChannelIds.includes(message.channel.parentId))
-  ) return true;
-  return message.member?.roles?.cache?.some((role) => config.bypassRoleIds.includes(role.id)) || false;
+export function countIn(name, content) {
+  if (name === 'spam') return 1;
+  if (name === 'mentions') return (content.match(/<@[!&]?\d+>|@everyone|@here/g) || []).length;
+  if (name === 'emojispam') return (content.match(/<a?:\w+:\d+>|\p{Extended_Pictographic}(?:\uFE0F|\p{Emoji_Modifier}|\u200D\p{Extended_Pictographic})*/gu) || []).length;
+  return content.split(/\s+/).filter(Boolean).length;
 }
 
-function historyFor(message) {
-  const key = `${message.guild.id}:${message.author.id}`;
-  const now = Date.now();
-  const entries = (messageHistory.get(key) || []).filter((entry) => now - entry.at < 15_000);
-  entries.push({ at: now, content: message.content || '' });
-  if (messageHistory.size >= 20_000 && !messageHistory.has(key)) {
-    messageHistory.delete(messageHistory.keys().next().value);
-  }
-  messageHistory.set(key, entries);
-  return entries;
+function isBypassed(member, channel, config) {
+  if (member?.permissions?.has(PermissionFlagsBits.Administrator)) return true;
+  if (config.bypassChannelIds.includes(channel?.id) || config.bypassChannelIds.includes(channel?.parentId)) return true;
+  return member?.roles?.cache?.some(role => config.bypassRoleIds.includes(role.id)) || false;
 }
 
-function detectViolation(ruleName, rule, message, history, config) {
-  const content = message.content || '';
-  switch (ruleName) {
-    case 'links':
-      return URL_PATTERN.test(content) ? 'Links are not allowed here.' : null;
-    case 'invites':
-      return INVITE_PATTERN.test(content) ? 'Discord invites are not allowed here.' : null;
-    case 'spam': {
-      const recent = history.filter((entry) => Date.now() - entry.at <= rule.windowSeconds * 1000);
-      const identical = recent.filter((entry) => entry.content === content && content.length > 0);
-      return recent.length >= rule.threshold || identical.length >= 3 ? 'Please slow down and avoid repeating messages.' : null;
-    }
-    case 'mentions': {
-      const count = message.mentions.users.size + message.mentions.roles.size + (message.mentions.everyone ? 1 : 0);
-      return count >= rule.threshold ? `Too many mentions (${count}; limit ${rule.threshold}).` : null;
-    }
-    case 'longtext':
-      return content.length > rule.threshold ? `Message is too long (limit ${rule.threshold} characters).` : null;
-    case 'bannedwords': {
-      const found = hasBannedWord(content, config.words);
-      return found ? 'Message contains a banned word.' : null;
-    }
-    case 'masscaps': {
-      const letters = content.match(/[\p{L}]/gu) || [];
-      const uppercase = content.match(/[\p{Lu}]/gu) || [];
-      if (letters.length < 12) return null;
-      const percentage = (uppercase.length / letters.length) * 100;
-      return percentage >= rule.threshold ? `Too many capital letters (limit ${rule.threshold}%).` : null;
-    }
-    case 'emojispam': {
-      const emojis = content.match(EMOJI_PATTERN) || [];
-      return emojis.length >= rule.threshold ? `Too many emoji (limit ${rule.threshold}).` : null;
-    }
-    default:
-      return null;
-  }
-}
-
-async function applyAction(message, ruleName, rule, reason) {
-  const cooldownKey = `${message.guild.id}:${message.author.id}:${ruleName}`;
-  const now = Date.now();
-  const canPunish = now - (punishmentCooldowns.get(cooldownKey) || 0) > 30_000;
-  if (punishmentCooldowns.size >= 20_000 && !punishmentCooldowns.has(cooldownKey)) {
-    punishmentCooldowns.delete(punishmentCooldowns.keys().next().value);
-  }
-  if (canPunish) punishmentCooldowns.set(cooldownKey, now);
-
-  if (rule.action !== 'warn') {
-    await message.delete().catch((error) => logger.debug(`Automod could not delete message ${message.id}: ${error.message}`));
-  }
-
-  if (!canPunish && rule.action !== 'delete') return;
-
-  const member = message.member;
+async function punish(guild, userId, member, name, rule) {
+  if (rule.punishment === 'none') return 'none';
+  const key = `${guild.id}:${userId}:${name}`;
+  if (Date.now() - (cooldowns.get(key) || 0) < 30_000) return null; // already handled
+  cooldowns.set(key, Date.now());
+  if (cooldowns.size > 20_000) cooldowns.delete(cooldowns.keys().next().value);
+  const reason = 'Automod: ' + AUTOMOD_RULES[name].label;
   try {
-    if (rule.action === 'warn') {
-      await message.channel.send({
-        content: `<@${message.author.id}> ${reason}`,
-        allowedMentions: { users: [message.author.id], parse: [] },
-      });
-    } else if (rule.action === 'timeout' && member?.moderatable) {
-      const duration = Math.max(1, Math.min(40_320, rule.durationMinutes)) * 60_000;
-      await member.timeout(duration, `Automod ${ruleName}: ${reason}`);
-    } else if (rule.action === 'kick' && member?.kickable) {
-      await member.kick(`Automod ${ruleName}: ${reason}`);
-    } else if (rule.action === 'ban' && message.guild.members.me?.permissions.has(PermissionFlagsBits.BanMembers)) {
-      const hierarchyOkay = message.guild.members.me.roles.highest.position > member?.roles?.highest?.position;
-      if (hierarchyOkay && member?.bannable) {
-        await message.guild.members.ban(message.author.id, { reason: `Automod ${ruleName}: ${reason}` });
-      }
+    if (rule.punishment === 'mute' && member?.moderatable) {
+      await member.timeout(rule.muteMinutes * 60_000, reason);
+      return `muted for ${rule.muteMinutes} minute(s)`;
     }
-  } catch (error) {
-    logger.warn(`Automod action ${rule.action} failed for ${message.author.id} in ${message.guild.id}: ${error.message}`);
-  }
-
-  logger.info(`Automod rule ${ruleName} matched for ${message.author.id} in ${message.guild.id}; action=${rule.action}`);
+    if (rule.punishment === 'kick' && member?.kickable) { await member.kick(reason); return 'kicked'; }
+    if (rule.punishment === 'ban' && member?.bannable) { await guild.members.ban(userId, { reason }); return 'banned'; }
+  } catch (error) { logger.warn(`Automod ${rule.punishment} failed: ${error.message}`); }
+  cooldowns.delete(key);
+  return `${rule.punishment} FAILED (check my permissions and role position)`;
 }
 
-export async function processAutomodMessage(message, client) {
-  if (!message?.guild || message.author?.bot || message.webhookId) return false;
+async function report(guild, userId, channelId, name, rule, outcome, content) {
+  if (!rule.logChannelId) return;
+  try {
+    const channel = await guild.channels.fetch(rule.logChannelId);
+    const shown = String(content || '').replace(/`/g, "'").slice(0, 900) || '(no text)';
+    await channel.send({
+      content: `🛡️ **Automod: ${AUTOMOD_RULES[name].label}**\nUser: <@${userId}> (${userId})\nChannel: <#${channelId}>\nMessage: ${outcome.message}\nPunishment: ${outcome.punishment}\n\`\`\`\n${shown}\n\`\`\``,
+      allowedMentions: { parse: [] }
+    });
+  } catch (error) { logger.warn(`Automod could not write to the ${name} log channel: ${error.message}`); }
+}
 
+const remove = message => message.delete().then(() => true).catch(() => false);
+
+export async function processAutomodMessage(message, client, { edited = false } = {}) {
+  if (!message?.guild || message.author?.bot || message.webhookId) return false;
   try {
     const config = await getAutomodConfig(client, message.guild.id);
-    if (isBypassed(message, config)) return false;
+    if (isBypassed(message.member, message.channel, config)) return false;
+    const content = message.content || '';
+    const now = Date.now();
+    const key = `${message.guild.id}:${message.author.id}`;
+    const recent = (history.get(key) || []).filter(entry => now - entry.at < 60_000);
+    if (!edited) {
+      recent.push({ at: now, content, message });
+      history.set(key, recent.slice(-100));
+      if (history.size > 5_000) history.delete(history.keys().next().value);
+    }
 
-    const history = historyFor(message);
-    for (const [ruleName, rule] of Object.entries(config.rules)) {
+    for (const [name, spec] of Object.entries(AUTOMOD_RULES)) {
+      const rule = config.rules[name];
       if (!rule.enabled) continue;
-      const reason = detectViolation(ruleName, rule, message, history, config);
-      if (!reason) continue;
-      await applyAction(message, ruleName, rule, reason);
+      let burst = [];
+      if (name === 'invites' && !INVITE.test(content)) continue;
+      if (name === 'links' && !LINK.test(content)) continue;
+      if (name === 'bannedwords' && !hasBannedWord(content, config.words)) continue;
+      if (name === 'longtext' && countIn(name, content) <= rule.threshold) continue;
+      if (spec.windowSeconds) {
+        const own = countIn(name, content);
+        if (edited || !own) continue;
+        burst = recent.filter(entry => now - entry.at <= rule.windowSeconds * 1000 && countIn(name, entry.content) > 0);
+        // The limit is what is allowed: going over it triggers the rule.
+        if (burst.reduce((sum, entry) => sum + countIn(name, entry.content), 0) <= rule.threshold) continue;
+      }
+      let deleted = await remove(message);
+      // "block" on a time-based rule also removes the earlier messages of the burst.
+      if (rule.mode === 'block' && burst.length) {
+        for (const entry of burst) if (entry.message.id !== message.id) await remove(entry.message);
+      }
+      const punishment = await punish(message.guild, message.author.id, message.member, name, rule);
+      if (punishment !== null) {
+        await report(message.guild, message.author.id, message.channel.id, name, rule,
+          { message: deleted ? 'deleted' : 'could NOT be deleted', punishment }, content);
+      }
       return true;
     }
-  } catch (error) {
-    logger.error(`Automod processing failed for guild ${message.guild.id}:`, error);
-  }
+  } catch (error) { logger.error(`Automod failed in guild ${message.guild.id}:`, error); }
   return false;
 }
 
+// Discord blocked a message for one of our rules: apply the punishment and log it.
+export async function handleBlockedMessage(execution, client) {
+  const { guild, userId, channelId, ruleId, content } = execution;
+  if (execution.action?.type !== 1) return;
+  const config = await getAutomodConfig(client, guild.id);
+  const name = Object.keys(config.rules).find(key => config.rules[key].nativeRuleId === ruleId);
+  if (!name || !config.rules[name].enabled) return;
+  const rule = config.rules[name];
+  const member = await guild.members.fetch(userId).catch(() => null);
+  if (!member || isBypassed(member, guild.channels.cache.get(channelId), config)) return;
+  const punishment = await punish(guild, userId, member, name, rule);
+  if (punishment !== null) await report(guild, userId, channelId, name, rule, { message: 'blocked before posting', punishment }, content);
+}
+
 export function describeAutomodConfig(config) {
-  return Object.entries(config.rules).map(([name, rule]) =>
-    `**${name}**: ${rule.enabled ? 'ON' : 'off'} · ${rule.action} · limit ${rule.threshold}${name === 'masscaps' ? '%' : ''}${name === 'spam' ? ` / ${rule.windowSeconds}s` : ''}`,
-  );
+  return Object.entries(config.rules).map(([name, rule]) => {
+    const spec = AUTOMOD_RULES[name];
+    const limit = spec.unit ? ` · over ${rule.threshold} ${spec.unit}${rule.windowSeconds ? ` in ${rule.windowSeconds}s` : ''}` : '';
+    const punishment = rule.punishment === 'mute' ? `mute ${rule.muteMinutes}m` : rule.punishment;
+    return `**${name}**: ${rule.enabled ? 'ON' : 'off'} · ${rule.mode} · ${punishment}${limit} · log ${rule.logChannelId ? `<#${rule.logChannelId}>` : 'none'}`;
+  });
 }

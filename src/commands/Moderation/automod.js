@@ -2,39 +2,39 @@ import { SlashCommandBuilder, PermissionFlagsBits, ChannelType } from 'discord.j
 import { errorEmbed, infoEmbed, successEmbed, warningEmbed } from '../../utils/embeds.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import {
-  AUTOMOD_ACTIONS,
   AUTOMOD_RULES,
   describeAutomodConfig,
   getAutomodConfig,
   normalizeBannedWord,
   saveAutomodConfig,
+  syncNativeRules,
 } from '../../services/automodService.js';
 
-const RULE_CHOICES = Object.entries(AUTOMOD_RULES).map(([value, rule]) => ({ name: rule.label, value }));
-const ACTION_CHOICES = [
-  { name: 'Delete message', value: 'delete' },
-  { name: 'Warn member', value: 'warn' },
-  { name: 'Timeout member', value: 'timeout' },
-  { name: 'Kick member', value: 'kick' },
-  { name: 'Ban member', value: 'ban' },
-];
+function addRule(command, name, spec) {
+  return command.addSubcommand((sub) => {
+    sub.setName(name).setDescription(`Set up the ${spec.label.toLowerCase()} rule`)
+      .addBooleanOption((o) => o.setName('enabled').setDescription('Turn this rule on or off'))
+      .addStringOption((o) => o.setName('action').setDescription('What happens to the message')
+        .addChoices({ name: 'Delete', value: 'delete' }, { name: 'Block', value: 'block' }))
+      .addStringOption((o) => o.setName('punishment').setDescription('What happens to the member')
+        .addChoices({ name: 'None', value: 'none' }, { name: 'Mute', value: 'mute' }, { name: 'Kick', value: 'kick' }, { name: 'Ban', value: 'ban' }))
+      .addChannelOption((o) => o.setName('log').setDescription('Log channel for this rule').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+      .addIntegerOption((o) => o.setName('mute_minutes').setDescription('Mute length in minutes').setMinValue(1).setMaxValue(40320));
+    if (spec.unit) sub.addIntegerOption((o) => o.setName('limit').setDescription(`Allowed ${spec.unit} before the rule triggers`).setMinValue(1).setMaxValue(2000));
+    if (spec.windowSeconds) sub.addIntegerOption((o) => o.setName('seconds').setDescription('Time window in seconds').setMinValue(1).setMaxValue(60));
+    return sub;
+  });
+}
 
 function buildAutomodCommand() {
-  return new SlashCommandBuilder()
+  const command = new SlashCommandBuilder()
     .setName('automod')
     .setDescription('Configure automatic moderation rules and bypasses')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setDMPermission(false)
-    .addSubcommand((sub) => sub.setName('status').setDescription('Show automod rules and bypass settings'))
-    .addSubcommand((sub) => sub
-      .setName('rule')
-      .setDescription('Enable or configure an automod rule')
-      .addStringOption((option) => option.setName('name').setDescription('Rule to configure').setRequired(true).addChoices(...RULE_CHOICES))
-      .addBooleanOption((option) => option.setName('enabled').setDescription('Turn this rule on or off'))
-      .addStringOption((option) => option.setName('action').setDescription('Punishment for a match').addChoices(...ACTION_CHOICES))
-      .addIntegerOption((option) => option.setName('threshold').setDescription('Rule limit (caps uses a percentage)').setMinValue(1).setMaxValue(5000))
-      .addIntegerOption((option) => option.setName('window').setDescription('Spam window in seconds').setMinValue(1).setMaxValue(30))
-      .addIntegerOption((option) => option.setName('duration').setDescription('Timeout duration in minutes').setMinValue(1).setMaxValue(40320)))
+    .addSubcommand((sub) => sub.setName('status').setDescription('Show automod rules and bypass settings'));
+  for (const [name, spec] of Object.entries(AUTOMOD_RULES)) addRule(command, name, spec);
+  return command
     .addSubcommand((sub) => sub.setName('word-add').setDescription('Add a banned word or phrase')
       .addStringOption((option) => option.setName('word').setDescription('Word or phrase to block').setMaxLength(100).setRequired(true)))
     .addSubcommand((sub) => sub.setName('word-remove').setDescription('Remove a banned word or phrase')
@@ -77,27 +77,29 @@ export default {
         return reply(interaction, infoEmbed('Automod Status', `${rules}\n\n**Bypass roles:** ${bypassRoles}\n**Bypass channels:** ${bypassChannels}\n**Banned words:** ${config.words.length}`));
       }
 
-      if (subcommand === 'rule') {
-        const name = interaction.options.getString('name');
-        const hasEnabledValue = interaction._isPrefixCommand
-          ? interaction.options.get('enabled') !== null
-          : interaction.options.getBoolean('enabled') !== null;
-        const updates = {
-          enabled: hasEnabledValue ? interaction.options.getBoolean('enabled') : null,
-          action: interaction.options.getString('action'),
-          threshold: interaction.options.getInteger('threshold'),
-          windowSeconds: interaction.options.getInteger('window'),
-          durationMinutes: interaction.options.getInteger('duration'),
-        };
-        const supplied = Object.entries(updates).filter(([, value]) => value !== null);
-        if (!supplied.length) return reply(interaction, warningEmbed('No Changes', 'Set at least one of enabled, action, threshold, window, or duration.'));
-        if (name === 'masscaps' && updates.threshold !== null && updates.threshold > 100) {
-          return reply(interaction, warningEmbed('Invalid Threshold', 'The capital-letter threshold must be between 1 and 100 percent.'));
+      if (AUTOMOD_RULES[subcommand]) {
+        const rule = config.rules[subcommand];
+        const options = interaction.options;
+        const given = (name) => options.get(name) !== null && options.get(name) !== undefined;
+        const updates = {};
+        if (given('enabled')) updates.enabled = options.getBoolean('enabled');
+        for (const [option, field] of [['action', 'mode'], ['punishment', 'punishment']]) if (given(option)) updates[field] = options.getString(option).toLowerCase();
+        for (const [option, field] of [['mute_minutes', 'muteMinutes'], ['limit', 'threshold'], ['seconds', 'windowSeconds']]) if (given(option)) updates[field] = options.getInteger(option);
+        if (given('log')) {
+          const channel = await options.getChannel('log');
+          if (!channel?.isTextBased?.() || !channel.permissionsFor(interaction.guild.members.me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
+            return reply(interaction, warningEmbed('Log Channel', 'Choose a text channel where I can view and send messages.'));
+          }
+          updates.logChannelId = channel.id;
         }
-        config.rules[name] = { ...config.rules[name], ...Object.fromEntries(supplied) };
-        await saveAutomodConfig(client, interaction.guild.id, config);
-        const rule = config.rules[name];
-        return reply(interaction, successEmbed('Automod Rule Updated', `**${AUTOMOD_RULES[name].label}** is ${rule.enabled ? 'enabled' : 'disabled'} with action **${rule.action}** and limit **${rule.threshold}**${name === 'masscaps' ? '%' : ''}.${rule.action === 'timeout' ? ` Timeout: ${rule.durationMinutes} minute(s).` : ''}`));
+        if (!Object.keys(updates).length) return reply(interaction, warningEmbed('No Changes', 'Set at least one option.'));
+        Object.assign(rule, updates);
+        const saved = await saveAutomodConfig(client, interaction.guild.id, config);
+        const problems = await syncNativeRules(client, interaction.guild);
+        const line = describeAutomodConfig({ rules: { [subcommand]: saved.rules[subcommand] } })[0];
+        return reply(interaction, problems.length
+          ? warningEmbed('Saved With A Problem', `${line}\n\n${problems.join('\n')}`)
+          : successEmbed('Automod Rule Updated', line));
       }
 
       if (subcommand === 'word-add' || subcommand === 'word-remove') {
@@ -116,6 +118,7 @@ export default {
           if (config.words.length === previousLength) return reply(interaction, warningEmbed('Not Found', 'That word or phrase is not on the list.'));
         }
         await saveAutomodConfig(client, interaction.guild.id, config);
+        await syncNativeRules(client, interaction.guild);
         return reply(interaction, successEmbed(subcommand === 'word-add' ? 'Banned Word Added' : 'Banned Word Removed', `The list now contains ${config.words.length} entry(s).`));
       }
 
@@ -135,6 +138,7 @@ export default {
           ? [...config.bypassRoleIds, role.id]
           : config.bypassRoleIds.filter((id) => id !== role.id);
         await saveAutomodConfig(client, interaction.guild.id, config);
+        await syncNativeRules(client, interaction.guild);
         return reply(interaction, successEmbed(adding ? 'Role Bypass Added' : 'Role Bypass Removed', `${role} ${adding ? 'will bypass' : 'no longer bypasses'} automod.`));
       }
 
@@ -149,6 +153,7 @@ export default {
           ? [...config.bypassChannelIds, channel.id]
           : config.bypassChannelIds.filter((id) => id !== channel.id);
         await saveAutomodConfig(client, interaction.guild.id, config);
+        await syncNativeRules(client, interaction.guild);
         return reply(interaction, successEmbed(adding ? 'Channel Bypass Added' : 'Channel Bypass Removed', `${channel} ${adding ? 'will bypass' : 'no longer bypasses'} automod.`));
       }
 
