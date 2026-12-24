@@ -3,13 +3,13 @@ import { logger } from '../utils/logger.js';
 
 // limit: what the rule counts. window: counted over time. native: Discord can block it before it is posted.
 export const AUTOMOD_RULES = {
-  invites: { label: 'Discord invites', native: true },
-  links: { label: 'Links', native: true },
-  spam: { label: 'Message spam', unit: 'messages', threshold: 5, windowSeconds: 5 },
-  mentions: { label: 'Mention spam', unit: 'mentions', threshold: 5, windowSeconds: 10 },
-  longtext: { label: 'Long text', unit: 'words', threshold: 300 },
-  bannedwords: { label: 'Banned words', native: true },
-  emojispam: { label: 'Emoji spam', unit: 'emojis', threshold: 10, windowSeconds: 10 }
+  invites: { label: 'discord invites', native: true },
+  links: { label: 'normal links', native: true },
+  spam: { label: 'spam', unit: 'texts', threshold: 5, windowSeconds: 5 },
+  mentions: { label: 'mention', unit: 'mentions', threshold: 5, windowSeconds: 10 },
+  longtext: { label: 'long text', unit: 'words', threshold: 300 },
+  bannedwords: { label: 'bannedwords', native: true },
+  emojispam: { label: 'emoji spam', unit: 'emojis', threshold: 10, windowSeconds: 10 }
 };
 export const AUTOMOD_MODES = ['delete', 'block'];
 export const AUTOMOD_PUNISHMENTS = ['none', 'mute', 'kick', 'ban'];
@@ -239,6 +239,6 @@ export function describeAutomodConfig(config) {
     const spec = AUTOMOD_RULES[name];
     const limit = spec.unit ? ` · over ${rule.threshold} ${spec.unit}${rule.windowSeconds ? ` in ${rule.windowSeconds}s` : ''}` : '';
     const punishment = rule.punishment === 'mute' ? `mute ${rule.muteMinutes}m` : rule.punishment;
-    return `**${name}**: ${rule.enabled ? 'ON' : 'off'} · ${rule.mode} · ${punishment}${limit} · log ${rule.logChannelId ? `<#${rule.logChannelId}>` : 'none'}`;
+    return `**${spec.label}**: ${rule.enabled ? 'ON' : 'off'} · ${limit.slice(3)}${limit ? ' · ' : ''}punishment ${punishment} · ${rule.mode} · log ${rule.logChannelId ? `<#${rule.logChannelId}>` : 'none'}`;
   });
 }

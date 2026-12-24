@@ -10,18 +10,28 @@ import {
   syncNativeRules,
 } from '../../services/automodService.js';
 
-function addRule(command, name, spec) {
+// Command and option names follow the server's own wording for each rule.
+const COMMANDS = { 'discord-invites': 'invites', 'normal-links': 'links', spam: 'spam', mention: 'mentions', 'long-text': 'longtext', bannedwords: 'bannedwords', 'emoji-spam': 'emojispam' };
+const LIMIT_OPTION = { spam: 'text', mentions: 'mention', longtext: 'total_words', emojispam: 'emoji' };
+const LIMIT_HELP = { spam: 'How many texts are allowed', mentions: 'How many mentions are allowed', longtext: 'Total words allowed in one text', emojispam: 'How many emojis are allowed' };
+
+function addRule(command, commandName, name) {
+  const spec = AUTOMOD_RULES[name];
   return command.addSubcommand((sub) => {
-    sub.setName(name).setDescription(`Set up the ${spec.label.toLowerCase()} rule`)
-      .addBooleanOption((o) => o.setName('enabled').setDescription('Turn this rule on or off'))
-      .addStringOption((o) => o.setName('action').setDescription('What happens to the message')
-        .addChoices({ name: 'Delete', value: 'delete' }, { name: 'Block', value: 'block' }))
-      .addStringOption((o) => o.setName('punishment').setDescription('What happens to the member')
-        .addChoices({ name: 'None', value: 'none' }, { name: 'Mute', value: 'mute' }, { name: 'Kick', value: 'kick' }, { name: 'Ban', value: 'ban' }))
-      .addChannelOption((o) => o.setName('log').setDescription('Log channel for this rule').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
+    sub.setName(commandName).setDescription(`Set up the ${spec.label} rule`)
+      .addBooleanOption((o) => o.setName('enabled').setDescription('Turn this rule on or off'));
+    if (name === 'bannedwords') sub.addStringOption((o) => o.setName('words').setDescription('Words to ban, separated by commas').setMaxLength(1500));
+    if (spec.unit) sub.addIntegerOption((o) => o.setName(LIMIT_OPTION[name]).setDescription(LIMIT_HELP[name]).setMinValue(1).setMaxValue(2000));
+    if (spec.windowSeconds) sub.addIntegerOption((o) => o.setName('time').setDescription('Time in seconds').setMinValue(1).setMaxValue(60));
+    const punishment = () => sub.addStringOption((o) => o.setName('punishment').setDescription('Mute, kick or ban')
+      .addChoices({ name: 'mute', value: 'mute' }, { name: 'kick', value: 'kick' }, { name: 'ban', value: 'ban' }));
+    const blockDelete = () => sub.addStringOption((o) => o.setName('block_delete').setDescription('Block or delete the text')
+      .addChoices({ name: 'block', value: 'block' }, { name: 'delete', value: 'delete' }));
+    // Same order as the server's list: punishment comes first only for the time-based rules.
+    for (const add of spec.windowSeconds ? [punishment, blockDelete] : [blockDelete, punishment]) add();
+    sub
+      .addChannelOption((o) => o.setName('log_channel').setDescription('Log channel for this rule').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
       .addIntegerOption((o) => o.setName('mute_minutes').setDescription('Mute length in minutes').setMinValue(1).setMaxValue(40320));
-    if (spec.unit) sub.addIntegerOption((o) => o.setName('limit').setDescription(`Allowed ${spec.unit} before the rule triggers`).setMinValue(1).setMaxValue(2000));
-    if (spec.windowSeconds) sub.addIntegerOption((o) => o.setName('seconds').setDescription('Time window in seconds').setMinValue(1).setMaxValue(60));
     return sub;
   });
 }
@@ -33,10 +43,8 @@ function buildAutomodCommand() {
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .setDMPermission(false)
     .addSubcommand((sub) => sub.setName('status').setDescription('Show automod rules and bypass settings'));
-  for (const [name, spec] of Object.entries(AUTOMOD_RULES)) addRule(command, name, spec);
+  for (const [commandName, name] of Object.entries(COMMANDS)) addRule(command, commandName, name);
   return command
-    .addSubcommand((sub) => sub.setName('word-add').setDescription('Add a banned word or phrase')
-      .addStringOption((option) => option.setName('word').setDescription('Word or phrase to block').setMaxLength(100).setRequired(true)))
     .addSubcommand((sub) => sub.setName('word-remove').setDescription('Remove a banned word or phrase')
       .addStringOption((option) => option.setName('word').setDescription('Word or phrase to remove').setMaxLength(100).setRequired(true)))
     .addSubcommand((sub) => sub.setName('word-list').setDescription('List configured banned words'))
@@ -77,26 +85,36 @@ export default {
         return reply(interaction, infoEmbed('Automod Status', `${rules}\n\n**Bypass roles:** ${bypassRoles}\n**Bypass channels:** ${bypassChannels}\n**Banned words:** ${config.words.length}`));
       }
 
-      if (AUTOMOD_RULES[subcommand]) {
-        const rule = config.rules[subcommand];
+      const name = COMMANDS[subcommand];
+      if (name) {
+        const rule = config.rules[name];
         const options = interaction.options;
         const given = (name) => options.get(name) !== null && options.get(name) !== undefined;
         const updates = {};
         if (given('enabled')) updates.enabled = options.getBoolean('enabled');
-        for (const [option, field] of [['action', 'mode'], ['punishment', 'punishment']]) if (given(option)) updates[field] = options.getString(option).toLowerCase();
-        for (const [option, field] of [['mute_minutes', 'muteMinutes'], ['limit', 'threshold'], ['seconds', 'windowSeconds']]) if (given(option)) updates[field] = options.getInteger(option);
-        if (given('log')) {
-          const channel = await options.getChannel('log');
+        for (const [option, field] of [['block_delete', 'mode'], ['punishment', 'punishment']]) if (given(option)) updates[field] = options.getString(option).toLowerCase();
+        for (const [option, field] of [['mute_minutes', 'muteMinutes'], [LIMIT_OPTION[name], 'threshold'], ['time', 'windowSeconds']]) if (option && given(option)) updates[field] = options.getInteger(option);
+        if (given('log_channel')) {
+          const channel = await options.getChannel('log_channel');
           if (!channel?.isTextBased?.() || !channel.permissionsFor(interaction.guild.members.me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {
             return reply(interaction, warningEmbed('Log Channel', 'Choose a text channel where I can view and send messages.'));
           }
           updates.logChannelId = channel.id;
         }
-        if (!Object.keys(updates).length) return reply(interaction, warningEmbed('No Changes', 'Set at least one option.'));
+        const added = name === 'bannedwords' && given('words')
+          ? options.getString('words').split(',').map((word) => word.trim()).filter((word) => normalizeBannedWord(word) && word.length <= 100) : [];
+        for (const word of added) {
+          if (!config.words.some((existing) => normalizeBannedWord(existing) === normalizeBannedWord(word))) config.words.push(word);
+        }
+        if (config.words.length > 100) return reply(interaction, warningEmbed('Word List Full', 'The list can contain up to 100 words.'));
+        if (!Object.keys(updates).length && !added.length) return reply(interaction, warningEmbed('No Changes', 'Set at least one option.'));
+        if (updates.enabled && (updates.punishment || rule.punishment) === 'none') {
+          return reply(interaction, warningEmbed('Choose A Punishment', 'Pick mute, kick or ban to turn this rule on.'));
+        }
         Object.assign(rule, updates);
         const saved = await saveAutomodConfig(client, interaction.guild.id, config);
         const problems = await syncNativeRules(client, interaction.guild);
-        const line = describeAutomodConfig({ rules: { [subcommand]: saved.rules[subcommand] } })[0];
+        const line = describeAutomodConfig({ rules: { [name]: saved.rules[name] } })[0];
         return reply(interaction, problems.length
           ? warningEmbed('Saved With A Problem', `${line}\n\n${problems.join('\n')}`)
           : successEmbed('Automod Rule Updated', line));
