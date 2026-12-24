@@ -76,19 +76,31 @@ export async function createResponse(body) {
     // Groq's Responses API rejects these, and reasoning items are not sent back to it.
     delete payload.store;
     delete payload.include;
+    // Smaller answers and less hidden reasoning, to stay under the per-minute token limit.
+    payload.max_output_tokens = Math.min(payload.max_output_tokens || 1500, 1500);
+    payload.reasoning = { effort: 'low' };
     payload.input = payload.input.filter(item => item.type !== 'reasoning');
   }
   try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(60000)
-    });
+    let response;
+    let waitSeconds = 0;
+    for (let attempt = 0; ; attempt++) {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(60000)
+      });
+      if (response.status !== 429) break;
+      // Short limits clear by themselves: wait exactly as long as the API asks.
+      waitSeconds = Math.ceil(Number(response.headers?.get('retry-after')) || 0);
+      if (attempt >= 2 || !waitSeconds || waitSeconds > 40) break;
+      await new Promise(resolve => setTimeout(resolve, waitSeconds * 1000));
+    }
     if (!response.ok) {
       logger.error('AI request failed: ' + response.status + ' ' + (await response.text().catch(() => '')).slice(0, 500));
       if (response.status === 413) throw new AiRequestError('This request is too large for the AI plan\'s tokens-per-minute limit.');
-      if (response.status === 429) throw new AiRequestError('The AI API rate or usage limit was reached. Wait a minute or check your plan limits.');
+      if (response.status === 429) throw new AiRequestError('The AI API usage limit was reached. ' + (waitSeconds ? 'Try again in ' + (waitSeconds > 90 ? Math.ceil(waitSeconds / 60) + ' minutes.' : waitSeconds + ' seconds.') : 'Please try again later.'));
       if (response.status === 401 || response.status === 403) throw new AiRequestError('The AI API key or model access needs attention.');
       throw new AiRequestError('The AI service could not complete the request. Please try again later.');
     }

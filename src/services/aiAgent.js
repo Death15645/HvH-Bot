@@ -26,6 +26,19 @@ const MAX_MESSAGES = 3;
 // Never run for the AI: bulk punishment, mass messaging, data wipes, AI self-access.
 const BLOCKED_COMMANDS = new Set(['ask', 'massban', 'masskick', 'dm', 'say', 'wipedata', 'massrole']);
 const DANGEROUS = ['Administrator', 'ManageGuild', 'ManageRoles', 'ManageChannels', 'ManageWebhooks', 'BanMembers', 'KickMembers', 'ModerateMembers', 'MentionEveryone', 'ManageMessages'];
+// Only the tools a request is likely to need are sent, because every definition costs tokens.
+const GROUPS = {
+  channels: [/channel|category|lock|unlock|hide|slowmode|private|priv\b/i, ['create_channel', 'edit_channel', 'set_channel_access', 'delete_channel', 'move_channel', 'sync_channel']],
+  roles: [/\broles?\b|permission|perms/i, ['create_role', 'edit_role', 'delete_role', 'member_role', 'edit_role_permissions', 'move_role']],
+  members: [/\b(ban|unban|kick|mute|unmute|timeout|nick|nickname)\b|<@!?\d/i, ['set_nickname', 'timeout_member', 'kick_member', 'ban_member', 'unban_member', 'member_role']],
+  automod: [/automod|invite|link|spam|mention|banned|bad ?word|emoji|long text|antinuke|autohide/i, ['set_automod_rule', 'banned_word', 'set_autohide']],
+  server: [/server (name|icon)|rename (the )?server|emoji|invite/i, ['edit_server', 'create_emoji', 'edit_emoji', 'delete_emoji', 'create_invite']],
+  voice: [/voice|\bvc\b|deafen|disconnect|drag|move/i, ['voice_member']],
+  messages: [/message|send|announce|say|purge|clear|pin|thread/i, ['send_message', 'purge_messages', 'message_action', 'create_thread', 'edit_thread', 'delete_thread']],
+  commands: [/ticket|giveaway|verif|welcome|music|play|log|reaction|setup|command|counter|stats/i, ['run_command']]
+};
+const BASE_TOOLS = ['get_server', 'find_members', 'get_settings', 'get_command', 'load_tools'];
+const toolNames = text => Object.values(GROUPS).filter(([pattern]) => pattern.test(text)).flatMap(([, names]) => names);
 const CHANNEL_TYPES = { text: ChannelType.GuildText, voice: ChannelType.GuildVoice, category: ChannelType.GuildCategory, announcement: ChannelType.GuildAnnouncement };
 
 const str = description => ({ type: 'string', description });
@@ -58,10 +71,11 @@ export const TOOLS = [
   tool('banned_word', 'Add or remove one banned word.', { action: { type: 'string', enum: ['add', 'remove'] }, word: str('Word or phrase') }, ['action', 'word']),
   tool('set_autohide', 'Configure AutoHide, including its report channel.', { enabled: bool('Armed'), pings: int('1 to 100'), seconds: int('1 to 3600'), clear_roles: bool('Remove offender roles'), report_channel_id: str('Report channel ID') }),
   ...EXTRA_TOOLS,
+  tool('load_tools', 'Get more tools when the ones you have cannot do the request.', { group: { type: 'string', enum: Object.keys(GROUPS) } }, ['group']),
   tool('run_command', 'Run any other bot command in the current channel (tickets, giveaways, verification, logging, music and so on). Call get_command first.', { command: str('Command name'), path: { type: 'array', items: { type: 'string' }, description: 'Subcommand group and/or subcommand' }, options: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'string' } }, required: ['name', 'value'], additionalProperties: false } } }, ['command'])
 ];
 
-const READ_ONLY = new Set(['get_server', 'find_members', 'get_settings', 'get_command']);
+const READ_ONLY = new Set(['load_tools', 'get_server', 'find_members', 'get_settings', 'get_command']);
 const DESTRUCTIVE = new Set(['delete_channel', 'delete_role', 'kick_member', 'ban_member', 'purge_messages', 'run_command',
   'edit_server', 'edit_role_permissions', 'delete_emoji', 'delete_thread']);
 
@@ -323,7 +337,10 @@ export async function runAgent({ client, guild, member, channel, source = null, 
   const ctx = { client, guild, member: fresh, channel, source, prefix, onWaiting, changes: 0, destructive: 0, messages: 0 };
 
   const master = isMaster(ctx);
-  const tools = canViewCommandInfo(fresh, guild) ? TOOLS : TOOLS.filter(t => t.name !== 'get_settings');
+  const allowed = canViewCommandInfo(fresh, guild) ? TOOLS : TOOLS.filter(t => t.name !== 'get_settings');
+  const wanted = new Set([...BASE_TOOLS, ...toolNames(question + ' ' + context)]);
+  const pick = () => allowed.filter(t => wanted.has(t.name));
+  let tools = pick();
   const instructions = AI_INSTRUCTIONS.replace('Explicit command actions use a separate confirmation workflow. ', '') +
     ' Prefer fitting emojis from this palette when appropriate ' + AI_EMOJI_PALETTE +
     (master ? ' You are speaking with your owner. Do what they ask, like a capable personal assistant.'
@@ -359,10 +376,16 @@ export async function runAgent({ client, guild, member, channel, source = null, 
         let output;
         try {
           if (!tools.some(t => t.name === call.name)) throw new Error('That tool is not available to this user.');
-          output = { ok: true, result: await executeTool(ctx, call.name, JSON.parse(call.arguments || '{}')) };
+          if (call.name === 'load_tools') {
+            output = { ok: true, result: 'Tools loaded.' };
+            const group = GROUPS[JSON.parse(call.arguments || '{}').group];
+            group?.[1].forEach(name => wanted.add(name));
+            tools = pick();
+          }
+          else output = { ok: true, result: await executeTool(ctx, call.name, JSON.parse(call.arguments || '{}')) };
         }
         catch (error) { output = { ok: false, error: error.message }; }
-        input.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(output).slice(0, 20000) });
+        input.push({ type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(output).slice(0, 6000) });
       }
       if (ctx.cancelled) return { text: 'Cancelled. ' + (ctx.changes ? 'Earlier changes from this request remain.' : 'Nothing was changed.') };
     }
