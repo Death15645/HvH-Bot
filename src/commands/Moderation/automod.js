@@ -54,6 +54,10 @@ function buildAutomodCommand() {
       .addRoleOption((option) => option.setName('role').setDescription('Role to remove').setRequired(true)))
     .addSubcommand((sub) => sub.setName('bypass-channel-add').setDescription('Disable automod in a channel')
       .addChannelOption((option) => option.setName('channel').setDescription('Channel to bypass').addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement, ChannelType.GuildForum).setRequired(true)))
+    .addSubcommand((sub) => sub.setName('bypass-category-add').setDescription('Disable automod in every channel of a category')
+      .addChannelOption((option) => option.setName('category').setDescription('Category to bypass').addChannelTypes(ChannelType.GuildCategory).setRequired(true)))
+    .addSubcommand((sub) => sub.setName('bypass-category-remove').setDescription('Remove a category automod bypass')
+      .addChannelOption((option) => option.setName('category').setDescription('Category to remove').addChannelTypes(ChannelType.GuildCategory).setRequired(true)))
     .addSubcommand((sub) => sub.setName('bypass-channel-remove').setDescription('Remove a channel automod bypass')
       .addChannelOption((option) => option.setName('channel').setDescription('Channel to remove').setRequired(true)));
 }
@@ -160,8 +164,8 @@ export default {
         return reply(interaction, successEmbed(adding ? 'Role Bypass Added' : 'Role Bypass Removed', `${role} ${adding ? 'will bypass' : 'no longer bypasses'} automod.`));
       }
 
-      if (subcommand.startsWith('bypass-channel-')) {
-        const channel = await interaction.options.getChannel('channel');
+      if (subcommand.startsWith('bypass-channel-') || subcommand.startsWith('bypass-category-')) {
+        const channel = await interaction.options.getChannel(subcommand.startsWith('bypass-category-') ? 'category' : 'channel');
         if (!channel) return reply(interaction, warningEmbed('Channel Not Found', 'I could not find that server channel.'));
         const adding = subcommand.endsWith('add');
         const hasChannel = config.bypassChannelIds.includes(channel.id);

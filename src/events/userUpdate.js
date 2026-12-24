@@ -1,4 +1,5 @@
 import { Events } from 'discord.js';
+import { handleTagChange } from '../services/serverTagService.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { logger } from '../utils/logger.js';
 
@@ -9,6 +10,7 @@ export default {
   async execute(oldUser, newUser) {
     try {
       if (oldUser.bot) return;
+      await handleTagChange(newUser);
 
       const usernameChanged = oldUser.username !== newUser.username;
       const discriminatorChanged = oldUser.discriminator !== newUser.discriminator;

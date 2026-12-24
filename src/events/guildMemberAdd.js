@@ -5,6 +5,7 @@ import { createWelcomeCard } from '../utils/welcomeCard.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { logger } from '../utils/logger.js';
+import { getServerTagConfig, syncMember } from '../services/serverTagService.js';
 
 export default {
   name: Events.GuildMemberAdd,
@@ -13,6 +14,8 @@ export default {
   async execute(member) {
     try {
         const { guild, user } = member;
+        void getServerTagConfig(member.client, guild.id).then(tag => syncMember(member, tag))
+          .catch(error => logger.warn('Server tag check failed: ' + error.message));
         
         const config = await getGuildConfig(member.client, guild.id);
         

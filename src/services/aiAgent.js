@@ -10,6 +10,7 @@ import { getIdentityAnswer } from './aiIdentity.js';
 import { installOptions, mayRun, resolveOptions, resolvePlanDefinition } from './aiCommandActions.js';
 import { AUTOMOD_MODES, AUTOMOD_PUNISHMENTS, AUTOMOD_RULES, getAutomodConfig, saveAutomodConfig, normalizeBannedWord, syncNativeRules } from './automodService.js';
 import { getAutoHideConfig, updateAutoHideConfig } from './emergencyChannelPrivacy.js';
+import { getServerTagConfig } from './serverTagService.js';
 import { getGuildConfig } from './config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
 import { createMockInteraction } from '../utils/messageAdapter.js';
@@ -35,7 +36,7 @@ const GROUPS = {
   server: [/server (name|icon)|rename (the )?server|emoji|invite/i, ['edit_server', 'create_emoji', 'edit_emoji', 'delete_emoji', 'create_invite']],
   voice: [/voice|\bvc\b|deafen|disconnect|drag|move/i, ['voice_member']],
   messages: [/message|send|announce|say|purge|clear|pin|thread/i, ['send_message', 'purge_messages', 'message_action', 'create_thread', 'edit_thread', 'delete_thread']],
-  commands: [/ticket|giveaway|verif|welcome|music|play|log|reaction|setup|command|counter|stats/i, ['run_command']]
+  commands: [/ticket|tag|giveaway|verif|welcome|music|play|log|reaction|setup|command|counter|stats/i, ['run_command']]
 };
 const BASE_TOOLS = ['get_server', 'find_members', 'get_settings', 'get_command', 'load_tools'];
 const toolNames = text => Object.values(GROUPS).filter(([pattern]) => pattern.test(text)).flatMap(([, names]) => names);
@@ -170,6 +171,7 @@ const actions = {
       notes: 'Automod: each rule has a mode (delete or block), a punishment (none, mute, kick, ban) and its own log channel. Disabled rules do nothing. Administrators and bypass roles/channels are exempt. Punishments have a 30 second per-user cooldown.',
       automod: await read(getAutomodConfig(ctx.client, id)),
       autohide: await read(getAutoHideConfig(ctx.client, id)),
+      serverTag: await read(getServerTagConfig(ctx.client, id)),
       welcome: await read(getWelcomeConfig(ctx.client, id)),
       server: await read(getGuildConfig(ctx.client, id)),
       prefix: ctx.prefix

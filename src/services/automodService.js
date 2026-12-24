@@ -1,4 +1,4 @@
-import { PermissionFlagsBits } from 'discord.js';
+import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
 
 // limit: what the rule counts. window: counted over time. native: Discord can block it before it is posted.
@@ -74,6 +74,18 @@ export async function saveAutomodConfig(client, guildId, config) {
   return structuredClone(value);
 }
 
+// Bypassed categories are expanded into their channels, so Discord's blocking skips them too.
+export function exemptChannels(guild, ids) {
+  const channels = [...guild.channels.cache.values()];
+  const expanded = ids.flatMap(id => {
+    const channel = guild.channels.cache.get(id);
+    if (!channel) return [];
+    if (channel.type !== ChannelType.GuildCategory) return [id];
+    return channels.filter(child => child.parentId === id).map(child => child.id);
+  });
+  return [...new Set(expanded)].slice(0, 50);
+}
+
 // Creates, updates or removes the Discord AutoMod rules used by "block" mode.
 // Returns a list of problems; the bot still deletes matches itself when blocking is unavailable.
 export async function syncNativeRules(client, guild) {
@@ -101,7 +113,7 @@ export async function syncNativeRules(client, guild) {
         triggerMetadata: name === 'bannedwords' ? { keywordFilter: words } : { regexPatterns: NATIVE_PATTERNS[name] },
         actions: [{ type: 1 }], // block the message
         exemptRoles: config.bypassRoleIds.filter(id => guild.roles.cache.has(id)).slice(0, 20),
-        exemptChannels: config.bypassChannelIds.filter(id => guild.channels.cache.has(id)).slice(0, 50)
+        exemptChannels: exemptChannels(guild, config.bypassChannelIds)
       };
       const saved = current ? await current.edit(data)
         : await guild.autoModerationRules.create({ ...data, eventType: 1, triggerType: 1 });
