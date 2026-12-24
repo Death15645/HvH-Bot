@@ -11,7 +11,7 @@ const MAX_COMMANDS = 100;
 const COMMAND_COUNT_WARN_THRESHOLD = 90;
 // Keep the welcome controls available in every server even when the global
 // command list reaches Discord's limit.
-const GUILD_COMMANDS = new Set(['welcome', 'greet', 'gcreate', 'gend', 'gdelete', 'greroll', 'glist', 'hide', 'unhide', 'autohide', 'servertag']);
+const GUILD_COMMANDS = new Set(['welcome', 'greet', 'gcreate', 'gend', 'gdelete', 'greroll', 'glist', 'hide', 'unhide', 'autohide', 'servertag', 'antinuke']);
 
 function getSubcommandInfo(commandData) {
     const subcommands = [];

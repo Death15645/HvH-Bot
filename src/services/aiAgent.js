@@ -11,6 +11,7 @@ import { installOptions, mayRun, resolveOptions, resolvePlanDefinition } from '.
 import { AUTOMOD_MODES, AUTOMOD_PUNISHMENTS, AUTOMOD_RULES, getAutomodConfig, saveAutomodConfig, normalizeBannedWord, syncNativeRules } from './automodService.js';
 import { getAutoHideConfig, updateAutoHideConfig } from './emergencyChannelPrivacy.js';
 import { getServerTagConfig } from './serverTagService.js';
+import { getAntinukeConfig } from './antinukeService.js';
 import { getGuildConfig } from './config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
 import { createMockInteraction } from '../utils/messageAdapter.js';
@@ -36,7 +37,7 @@ const GROUPS = {
   server: [/server (name|icon)|rename (the )?server|emoji|invite/i, ['edit_server', 'create_emoji', 'edit_emoji', 'delete_emoji', 'create_invite']],
   voice: [/voice|\bvc\b|deafen|disconnect|drag|move/i, ['voice_member']],
   messages: [/message|send|announce|say|purge|clear|pin|thread/i, ['send_message', 'purge_messages', 'message_action', 'create_thread', 'edit_thread', 'delete_thread']],
-  commands: [/ticket|tag|giveaway|verif|welcome|music|play|log|reaction|setup|command|counter|stats/i, ['run_command']]
+  commands: [/ticket|tag|antinuke|giveaway|verif|welcome|music|play|log|reaction|setup|command|counter|stats/i, ['run_command']]
 };
 const BASE_TOOLS = ['get_server', 'find_members', 'get_settings', 'get_command', 'load_tools'];
 const toolNames = text => Object.values(GROUPS).filter(([pattern]) => pattern.test(text)).flatMap(([, names]) => names);
@@ -171,6 +172,7 @@ const actions = {
       notes: 'Automod: each rule has a mode (delete or block), a punishment (none, mute, kick, ban) and its own log channel. Disabled rules do nothing. Administrators and bypass roles/channels are exempt. Punishments have a 30 second per-user cooldown.',
       automod: await read(getAutomodConfig(ctx.client, id)),
       autohide: await read(getAutoHideConfig(ctx.client, id)),
+      antinuke: await read(getAntinukeConfig(ctx.client, id)),
       serverTag: await read(getServerTagConfig(ctx.client, id)),
       welcome: await read(getWelcomeConfig(ctx.client, id)),
       server: await read(getGuildConfig(ctx.client, id)),
@@ -329,14 +331,14 @@ export async function executeTool(ctx, name, args) {
   return result;
 }
 
-const COOLDOWN_MS = 2000;
+const COOLDOWN_MS = 4000;
 const lastRequest = new Map();
 
-// One AI request every 2 seconds per user. The owner is exempt.
+// One AI request every 4 seconds per user. The owner is exempt.
 function checkCooldown(userId) {
   if (isAiOwner({ id: userId })) return;
   const now = Date.now();
-  if (now - (lastRequest.get(userId) || 0) < COOLDOWN_MS) throw new AiRequestError('Please wait 2 seconds before asking again.');
+  if (now - (lastRequest.get(userId) || 0) < COOLDOWN_MS) throw new AiRequestError('Please wait 4 seconds before asking again.');
   lastRequest.set(userId, now);
   if (lastRequest.size > 5000) lastRequest.delete(lastRequest.keys().next().value);
 }
