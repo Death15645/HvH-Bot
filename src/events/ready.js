@@ -6,6 +6,7 @@ import { reconcileTicketPanels, reconcileVerificationPanels, reconcileReactionRo
 import { startServerTagSweep } from "../services/serverTagService.js";
 import { loadLoadingEmoji } from "../utils/messageReactions.js";
 import { initRiffyAfterReady } from "../services/music/riffySetup.js";
+import { primeInviteSnapshots } from "../services/inviteTrackerService.js";
 
 export default {
   name: Events.ClientReady,
@@ -16,6 +17,7 @@ export default {
       client.user.setPresence(config.bot.presence);
       void loadLoadingEmoji(client);
       startServerTagSweep(client);
+      void primeInviteSnapshots(client).catch(error => logger.warn('Invite snapshot setup failed: ' + error.message));
 
       startupLog(`Ready! Logged in as ${client.user.tag}`);
       startupLog(`Serving ${client.guilds.cache.size} guild(s)`);

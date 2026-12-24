@@ -6,7 +6,8 @@ import { logger } from '../../../utils/logger.js';
 
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes, createError, wrapServiceBoundary } from '../../../utils/errorHandler.js';
-export async function handleDelete(interaction, client) {
+import { isCommandAccessAllowed } from '../../../services/commandRoleAccess.js';
+export async function handleDelete(interaction, client, config) {
     const guild = interaction.guild;
     const counterId = interaction.options.getString("counter-id");
 
@@ -17,7 +18,7 @@ export async function handleDelete(interaction, client) {
         return;
     }
 
-    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageChannels)) {
+    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageChannels) && !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName)) {
         await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need **Manage Channels** permission to delete counters.' }).catch(logger.error);
         return;
     }

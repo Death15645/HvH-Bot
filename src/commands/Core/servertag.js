@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags } from 'discord.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { getServerTagConfig, saveServerTagConfig, roleProblem, syncGuild } from '../../services/serverTagService.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 
 export default {
   data: new SlashCommandBuilder()
@@ -36,7 +37,8 @@ export default {
       const problem = roleProblem(guild, role);
       if (problem) return reply(problem);
       const actor = await guild.members.fetch({ user: interaction.user.id, force: true });
-      if (actor.id !== guild.ownerId && (!actor.permissions.has(PermissionFlagsBits.ManageRoles) || role.position >= actor.roles.highest.position)) {
+      const commandAllowed = isCommandAccessAllowed(_config, actor, guild.id, interaction.commandName);
+      if (actor.id !== guild.ownerId && ((!actor.permissions.has(PermissionFlagsBits.ManageRoles) && !commandAllowed) || role.position >= actor.roles.highest.position)) {
         return reply('You need Manage Roles, and the role must be below your highest role.');
       }
       if (!channel?.isTextBased?.() || !channel.permissionsFor(guild.members.me)?.has([PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages])) {

@@ -2,6 +2,7 @@ import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } from 'discord.
 import { getGuildConfig, updateGuildConfig } from '../../services/config/guildConfig.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 
 export default {
   data: new SlashCommandBuilder().setName('commandroles').setDescription('Manage restricted command roles')
@@ -15,7 +16,8 @@ export default {
   async execute(interaction, _config, client) {
     if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
     const fail = message => replyUserError(interaction, { type: ErrorTypes.PERMISSION, message });
-    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+    if (!interaction.guild || (!interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) &&
+        !isCommandAccessAllowed(_config, interaction.member, interaction.guildId, interaction.commandName)))
       return fail('Administrator permission is required.');
     const action = interaction.options.getSubcommand();
     const config = await getGuildConfig(client, interaction.guildId);

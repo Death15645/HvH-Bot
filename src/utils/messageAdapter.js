@@ -230,6 +230,7 @@ export function supportsPrefixExecution(command) {
 
 export async function executePrefixCommand(command, message, args, client, prefixOverride = null, guildConfig = null) {
   let commandArgs = [...args];
+  let invitesChannelOnly = false;
   if (command.data?.name === 'airoles' && ['add', 'remove'].includes(commandArgs[0]?.toLowerCase()) && commandArgs.length > 2) {
     commandArgs = [commandArgs[0], commandArgs.slice(1).join(' ')];
   }
@@ -245,6 +246,15 @@ export async function executePrefixCommand(command, message, args, client, prefi
     const format = ['normal', 'embed'].includes(parts.at(-1)?.toLowerCase()) ? parts.pop().toLowerCase() : 'normal';
     commandArgs = [parts.join(' '), format, ...(channel ? [channel] : [])];
   }
+  if (command.data?.name === 'invites') {
+    const first = commandArgs[0] || '';
+    const channelMention = /^<#\d+>$/.test(first);
+    const channelWord = ['logs', 'log', 'channel'].includes(first.toLowerCase());
+    if (channelMention || channelWord) {
+      commandArgs = ['', channelMention ? first : (commandArgs[1] || '')];
+      invitesChannelOnly = true;
+    }
+  }
   let replyTarget = null;
   const commandJson = getCommandJson(command.data);
   const firstOption = commandJson?.options?.find((option) => option.type !== 1 && option.type !== 2);
@@ -257,7 +267,7 @@ export async function executePrefixCommand(command, message, args, client, prefi
   const expectsUserTarget = firstOption?.type === 6;
   const suppliedTarget = commandArgs[0] && /^<@!?\d+>$|^\d{17,20}$/.test(commandArgs[0]);
 
-  if (expectsUserTarget && !suppliedTarget) {
+  if (expectsUserTarget && !suppliedTarget && !invitesChannelOnly) {
     const repliedMessage = await getRepliedMessage(message);
     if (repliedMessage?.author?.id) {
       commandArgs.unshift(`<@${repliedMessage.author.id}>`);

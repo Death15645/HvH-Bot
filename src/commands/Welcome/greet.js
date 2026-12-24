@@ -2,6 +2,7 @@ import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } from 'discord.
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { logger } from '../../utils/logger.js';
 import { handleInteractionError, TitanBotError, ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 import greetDashboard from './modules/greet_dashboard.js';
 
 export default {
@@ -18,7 +19,7 @@ export default {
 
     async execute(interaction, config, client) {
         try {
-            if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+            if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) && !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName)) {
                 return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/greet`.' });
             }
 

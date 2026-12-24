@@ -4,6 +4,7 @@ import { getWelcomeConfig, getUserApplications, deleteApplication } from '../uti
 import { formatWelcomeMessage } from '../utils/welcome.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
+import { handleInviteLeave } from '../services/inviteTrackerService.js';
 import { logger } from '../utils/logger.js';
 
 export default {
@@ -13,6 +14,7 @@ export default {
   async execute(member) {
     try {
         const { guild, user } = member;
+        await handleInviteLeave(member).catch(error => logger.warn('Invite tracker leave failed: ' + error.message));
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         

@@ -92,16 +92,16 @@ export default {
 
         switch (subcommand) {
             case "create":
-                await handleCreate(interaction, client);
+                await handleCreate(interaction, client, guildConfig);
                 break;
             case "list":
-                await handleList(interaction, client);
+                await handleList(interaction, client, guildConfig);
                 break;
             case "update":
-                await handleUpdate(interaction, client);
+                await handleUpdate(interaction, client, guildConfig);
                 break;
             case "delete":
-                await handleDelete(interaction, client);
+                await handleDelete(interaction, client, guildConfig);
                 break;
             default:
                 await replyUserError(interaction, { type: ErrorTypes.VALIDATION, message: 'Unknown subcommand.' });

@@ -6,6 +6,7 @@ import { withErrorHandling, createError, ErrorTypes, replyUserError } from '../.
 import { removeVerification, verifyUser } from '../../services/verificationService.js';
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 import { getWelcomeConfig } from '../../utils/database.js';
 import verificationDashboard from './modules/verification_dashboard.js';
 
@@ -67,7 +68,7 @@ export default {
             const subcommand = interaction.options.getSubcommand();
             const guild = interaction.guild;
 
-            if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+            if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) && !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName)) {
                 throw createError(
                     'Missing ManageGuild permission for verification admin subcommand',
                     ErrorTypes.PERMISSION,

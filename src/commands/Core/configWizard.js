@@ -18,6 +18,7 @@ import {
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { createEmbed, successEmbed, infoEmbed, warningEmbed, buildUserErrorEmbed } from '../../utils/embeds.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 import { getGuildConfig, setConfigValue } from '../../services/config/guildConfig.js';
 import ConfigService from '../../services/config/configService.js';
 import { logger } from '../../utils/logger.js';
@@ -611,14 +612,15 @@ export default {
         .setDMPermission(false),
     category: 'Core',
 
-    async execute(interaction) {
+    async execute(interaction, config) {
         try {
             const deferSuccess = await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
             if (!deferSuccess) {
                 return;
             }
 
-            if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+            if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) &&
+                !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName)) {
                 return replyUserError(interaction, {
                     type: ErrorTypes.PERMISSION,
                     message: 'You need the **Manage Server** permission to use this command.',

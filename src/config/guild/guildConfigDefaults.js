@@ -14,4 +14,5 @@ export const GUILD_CONFIG_DEFAULTS = {
     aiRoleIds: [],
     disabledCommands: {},
     disabledCategories: {},
+    commandAccess: {},
 };

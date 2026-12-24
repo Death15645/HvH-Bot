@@ -16,6 +16,7 @@ import {
   buildCommandRegistry,
   isProtectedCommand,
 } from '../../services/commandAccessService.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 import {
   buildDashboardView,
   handleDashboardComponent,
@@ -36,8 +37,9 @@ function buildCategoryChoices(client) {
     }));
 }
 
-async function ensureManageGuild(interaction) {
-  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+async function ensureManageGuild(interaction, config) {
+  if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) &&
+      !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName)) {
     await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to manage commands.' });
     return false;
   }
@@ -154,7 +156,7 @@ export default {
   },
 
   async execute(interaction, config, client) {
-    if (!(await ensureManageGuild(interaction))) {
+    if (!(await ensureManageGuild(interaction, config))) {
       return;
     }
 

@@ -5,6 +5,7 @@ import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
 import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 
 function createAutoroleInfoEmbed(description) {
     return new EmbedBuilder()
@@ -39,7 +40,7 @@ export default {
                 .setName('list')
                 .setDescription('List all auto-assigned roles')),
 
-    async execute(interaction) {
+    async execute(interaction, commandConfig) {
         const deferSuccess = await InteractionHelper.safeDefer(interaction);
         if (!deferSuccess) {
             logger.warn(`Autorole interaction defer failed`, {
@@ -50,7 +51,7 @@ export default {
             return;
         }
 
-        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) && !isCommandAccessAllowed(commandConfig, interaction.member, interaction.guildId, interaction.commandName)) {
             return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/autorole`.' });
         }
 

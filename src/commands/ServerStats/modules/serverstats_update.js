@@ -5,7 +5,8 @@ import { logger } from '../../../utils/logger.js';
 
 import { InteractionHelper } from '../../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../../utils/errorHandler.js';
-export async function handleUpdate(interaction, client) {
+import { isCommandAccessAllowed } from '../../../services/commandRoleAccess.js';
+export async function handleUpdate(interaction, client, config) {
     const guild = interaction.guild;
     const counterId = interaction.options.getString("counter-id");
     const newType = interaction.options.getString("type");
@@ -17,7 +18,7 @@ export async function handleUpdate(interaction, client) {
         return;
     }
 
-    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageChannels)) {
+    if (!interaction.member.permissions.has(PermissionFlagsBits.ManageChannels) && !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName)) {
         await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need **Manage Channels** permission to update counters.' }).catch(logger.error);
         return;
     }

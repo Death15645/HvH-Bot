@@ -4,6 +4,7 @@ import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags, Em
 import { successEmbed } from '../../utils/embeds.js';
 import { logEvent } from '../../utils/moderation.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 import { isImage, attachEmbedImages, findDiscordInvite, buildInvitePreview } from '../../utils/messageImages.js';
 
@@ -23,7 +24,7 @@ export default {
   async execute(interaction, _config, client) {
     if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
     const fail = (type, message) => replyUserError(interaction, { type, message });
-    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.ManageMessages))
+    if (!interaction.guild || (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageMessages) && !isCommandAccessAllowed(_config, interaction.member, interaction.guildId, interaction.commandName)))
       return fail(ErrorTypes.PERMISSION, 'You need Manage Messages to use this command.');
     const message = interaction.options.getString('message')?.trim();
     const format = interaction.options.getString('format') || 'normal';

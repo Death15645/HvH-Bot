@@ -7,6 +7,7 @@ import { getSubscribers } from '../../services/dmSubscriptions.js';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
 import { isCommandRoleBlocked } from '../../services/commandRoleBlock.js';
 import { logger } from '../../utils/logger.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 export default {
@@ -24,7 +25,7 @@ export default {
   async execute(interaction, _config, client) {
     if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
     const fail = (type, message) => replyUserError(interaction, { type, message });
-    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.ModerateMembers))
+    if (!interaction.guild || (!interaction.member?.permissions?.has(PermissionFlagsBits.ModerateMembers) && !isCommandAccessAllowed(_config, interaction.member, interaction.guildId, interaction.commandName)))
       return fail(ErrorTypes.PERMISSION, 'Moderate Members permission is required.');
     const message = interaction.options.getString('message')?.trim();
     const audience = interaction.options.getString('audience') || 'user';
@@ -50,7 +51,7 @@ export default {
     }
     if (thumbnail || image || file) return fail(ErrorTypes.VALIDATION, 'Attachments are available for single-user DMs.');
     if (audience !== 'subscribers' || user) return fail(ErrorTypes.VALIDATION, 'For a broadcast, choose opted-in members and leave user empty.');
-    if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator))
+    if (!interaction.member.permissions.has(PermissionFlagsBits.Administrator) && !isCommandAccessAllowed(_config, interaction.member, interaction.guildId, interaction.commandName))
       return fail(ErrorTypes.PERMISSION, 'Administrator permission is required for broadcasts.');
     const ids = await getSubscribers(client, interaction.guildId);
     if (!ids.length) return InteractionHelper.safeEditReply(interaction, { content: 'No members have subscribed yet.' });

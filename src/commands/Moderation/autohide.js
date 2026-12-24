@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType } from 'discord.js';
 import { getAutoHideConfig, updateAutoHideConfig } from '../../services/emergencyChannelPrivacy.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 
 export default {
   data: new SlashCommandBuilder().setName('autohide').setDescription('Configure AutoHide for @everyone and @here pings')
@@ -23,7 +24,7 @@ export default {
   async execute(interaction, _config, client) {
     if (!await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral })) return;
     const reply = content => InteractionHelper.safeEditReply(interaction, { content, allowedMentions: { parse: [] } });
-    if (!interaction.guild || !interaction.member?.permissions?.has(PermissionFlagsBits.Administrator))
+    if (!interaction.guild || (!interaction.member?.permissions?.has(PermissionFlagsBits.Administrator) && !isCommandAccessAllowed(_config, interaction.member, interaction.guildId, interaction.commandName)))
       return reply('Administrator permission is required.');
     try {
       const action = interaction.options.getSubcommand();

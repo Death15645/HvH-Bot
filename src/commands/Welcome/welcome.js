@@ -5,6 +5,7 @@ import { formatWelcomeMessage, truncateForEmbedField } from '../../utils/welcome
 import { logger } from '../../utils/logger.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { ErrorTypes, replyUserError } from '../../utils/errorHandler.js';
+import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 
 export default {
     data: new SlashCommandBuilder()
@@ -33,7 +34,7 @@ export default {
                         .setDescription('Whether to ping the user in the welcome message')
                         .setRequired(false))),
 
-    async execute(interaction) {
+    async execute(interaction, commandConfig) {
         try {
             const deferSuccess = await InteractionHelper.safeDefer(interaction);
             if (!deferSuccess) {
@@ -51,7 +52,7 @@ export default {
 
         const { options, guild, client } = interaction;
 
-        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild)) {
+        if (!interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) && !isCommandAccessAllowed(commandConfig, interaction.member, interaction.guildId, interaction.commandName)) {
             return await replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'You need the **Manage Server** permission to use `/welcome`.' });
         }
 

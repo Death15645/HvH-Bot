@@ -342,10 +342,8 @@ export async function executeTool(ctx, name, args) {
   return result;
 }
 
-// A pause between AI replies for everyone except owners.
+// Every AI reply waits 4 seconds from the request time, for everyone except owners.
 const AI_DELAY_MS = 4000;
-const lastReplyAt = new Map();
-const answering = new Set();
 
 // The AI owner, bot owners and the server owner never wait.
 function skipsAiDelay(member, guild) {
@@ -353,31 +351,24 @@ function skipsAiDelay(member, guild) {
   return isAiOwner(member) || isBotOwner(id) || (guild?.ownerId && guild.ownerId === id);
 }
 
-// Waits until 4 seconds have passed since this user's last AI reply finished.
-// Returns true when a delay rule applies to this user.
-async function waitForAiDelay(member, guild) {
-  const id = member.id || member.user.id;
-  if (skipsAiDelay(member, guild)) return false;
-  if (answering.has(id)) throw new AiRequestError('Your last AI request is still running. Please wait for its reply.');
-  answering.add(id);
-  try {
-    const wait = AI_DELAY_MS - (Date.now() - (lastReplyAt.get(id) || 0));
-    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
-  } catch (error) {
-    answering.delete(id);
-    throw error;
-  }
-  return true;
+async function holdForAiDelay(startedAt) {
+  const remaining = AI_DELAY_MS - (Date.now() - startedAt);
+  if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
 }
 
 export async function runAgent({ client, guild, member, channel, source = null, question, prefix = '?', context = '', onWaiting = null }) {
+  const startedAt = Date.now();
   const config = await getGuildConfig(client, guild.id);
   if (!canUseAi(member, config, guild.id)) return { text: AI_ROLE_DENIED };
+  const shouldDelay = !skipsAiDelay(member, guild);
+  const finish = async result => {
+    if (shouldDelay) await holdForAiDelay(startedAt);
+    return result;
+  };
   const identity = getIdentityAnswer(question, guild);
-  if (identity) return identity;
+  if (identity) return finish(identity);
   if (!question?.trim() || question.length > 3000) throw new AiRequestError('Enter a question of up to 3,000 characters.');
   const fresh = await guild.members.fetch({ user: member.id || member.user.id, force: true });
-  const delayed = await waitForAiDelay(fresh, guild);
   const ctx = { client, guild, member: fresh, channel, source, prefix, onWaiting, changes: 0, destructive: 0, messages: 0 };
 
   const master = isMaster(ctx);
@@ -405,8 +396,7 @@ export async function runAgent({ client, guild, member, channel, source = null, 
   }
   const input = [{ role: 'user', content: (context ? 'Your previous reply (context only):\n' + String(context).slice(0, 1500) + '\n\nRequest:\n' : '') + question.trim() + replyNote }];
 
-  try {
-  return await withAiSlot(guild.id, ctx.member.id, async () => {
+  const result = await withAiSlot(guild.id, ctx.member.id, async () => {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const data = await createResponse({ instructions, input, tools, parallel_tool_calls: false,
         include: ['reasoning.encrypted_content'], max_output_tokens: 3000 });
@@ -436,11 +426,5 @@ export async function runAgent({ client, guild, member, channel, source = null, 
     }
     return { text: 'I stopped after too many steps. ' + ctx.changes + ' change(s) were attempted; please check the server.' };
   });
-  } finally {
-    if (delayed) {
-      lastReplyAt.set(ctx.member.id, Date.now());
-      if (lastReplyAt.size > 5000) lastReplyAt.delete(lastReplyAt.keys().next().value);
-      answering.delete(ctx.member.id);
-    }
-  }
+  return finish(result);
 }

@@ -75,6 +75,7 @@ export const GuildConfigSchema = z
     aiRoleIds: z.array(z.string()).optional(),
     disabledCommands: z.record(z.boolean()).optional(),
     disabledCategories: z.record(z.boolean()).optional(),
+    commandAccess: z.record(z.record(z.enum(['allow', 'deny']))).optional(),
     logging: LoggingConfigSchema.optional(),
     ticketLogging: TicketLoggingSchema.optional(),
     enableLogging: z.boolean().optional(),

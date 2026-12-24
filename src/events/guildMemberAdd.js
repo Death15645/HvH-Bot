@@ -6,6 +6,7 @@ import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { logger } from '../utils/logger.js';
 import { getServerTagConfig, syncMember } from '../services/serverTagService.js';
+import { handleInviteJoin } from '../services/inviteTrackerService.js';
 
 export default {
   name: Events.GuildMemberAdd,
@@ -14,6 +15,7 @@ export default {
   async execute(member) {
     try {
         const { guild, user } = member;
+        await handleInviteJoin(member).catch(error => logger.warn('Invite tracker join failed: ' + error.message));
         void getServerTagConfig(member.client, guild.id).then(tag => syncMember(member, tag))
           .catch(error => logger.warn('Server tag check failed: ' + error.message));
         

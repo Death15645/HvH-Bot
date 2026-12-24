@@ -4,6 +4,7 @@ import { PermissionFlagsBits } from 'discord.js';
 import { logger } from './logger.js';
 import { replyUserError, ErrorTypes } from './errorHandler.js';
 import { isBotOwner, getBotMessage } from '../config/bot.js';
+import { getCommandAccessOverride } from '../services/commandRoleAccess.js';
 
 /**
  * Read default_member_permissions from a SlashCommandBuilder (or its JSON).
@@ -153,6 +154,35 @@ export async function enforceDefaultCommandPermissions(interaction, command, con
     return true;
   }
 
+  const commandName = command?.data?.name ?? interaction.commandName ?? 'command';
+  // Command Access rules set by the server owner: allow bypasses default permission checks, deny always blocks.
+  const override = getCommandAccessOverride(
+    context.guildConfig ?? null,
+    interaction.member,
+    interaction.guildId ?? interaction.guild?.id,
+    commandName,
+  );
+  if (override === 'allow') {
+    return true;
+  }
+  if (override === 'deny') {
+    await replyUserError(interaction, {
+      type: ErrorTypes.PERMISSION,
+      message: getBotMessage('noPermission'),
+      context: {
+        source: context.source ?? 'permissionGuard.enforceDefaultCommandPermissions',
+        commandName,
+        commandAccess: 'deny',
+      },
+    });
+    logger.warn('[PERMISSION_DENIED] Command Access deny rule blocked command', {
+      userId: interaction.user?.id,
+      guildId: interaction.guildId,
+      command: commandName,
+    });
+    return false;
+  }
+
   const requiredPermissions = getCommandDefaultPermissions(command?.data);
   if (requiredPermissions == null) {
     return true;
@@ -165,8 +195,6 @@ export async function enforceDefaultCommandPermissions(interaction, command, con
   })) {
     return true;
   }
-
-  const commandName = command?.data?.name ?? interaction.commandName ?? 'command';
   await replyUserError(interaction, {
     type: ErrorTypes.PERMISSION,
     message: getBotMessage('noPermission'),

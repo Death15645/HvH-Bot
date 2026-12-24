@@ -11,7 +11,7 @@ const MAX_COMMANDS = 100;
 const COMMAND_COUNT_WARN_THRESHOLD = 90;
 // Keep the welcome controls available in every server even when the global
 // command list reaches Discord's limit.
-const GUILD_COMMANDS = new Set(['welcome', 'greet', 'gcreate', 'gend', 'gdelete', 'greroll', 'glist', 'hide', 'unhide', 'autohide', 'servertag', 'antinuke']);
+const GUILD_COMMANDS = new Set(['welcome', 'greet', 'gcreate', 'gend', 'gdelete', 'greroll', 'glist', 'hide', 'unhide', 'autohide', 'servertag', 'antinuke', 'invites', 'addinv', 'removeinvites', 'commandaccess']);
 
 function getSubcommandInfo(commandData) {
     const subcommands = [];
@@ -144,6 +144,9 @@ function collectCommandPayloads(client) {
 
         registeredNames.add(commandName);
         const commandJson = command.data.toJSON();
+        // Command Access role rules are enforced in bot code. Discord-side default permissions
+        // would hide an allowed command from roles that do not hold the native permission.
+        delete commandJson.default_member_permissions;
         commands.push(commandJson);
         totalSubcommands += getSubcommandInfo(commandJson).length;
 
