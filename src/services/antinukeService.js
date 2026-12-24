@@ -16,6 +16,54 @@ const key = guildId => `guild:${guildId}:antinuke`;
 const cache = new Map();
 const windows = new Map();
 
+// Remembers which user asked the bot to act, so antinuke can count bot-run actions against that user.
+const actorRecords = new Map();
+const ACTOR_TTL_MS = 15_000;
+const COMMAND_RULES = {
+  ban: ['ban', 'target'],
+  kick: ['kick', 'target'],
+  timeout: ['mute', 'target'],
+  massban: ['ban', 'users'],
+  masskick: ['kick', 'users']
+};
+
+export function recordBotActor(guildId, userId, rule, targets = []) {
+  if (!guildId || !userId || !rule) return;
+  const now = Date.now();
+  const list = (actorRecords.get(guildId) || []).filter(item => now - item.at < ACTOR_TTL_MS);
+  list.push({ userId: String(userId), rule, targets: targets.filter(Boolean).map(String), at: now });
+  if (list.length > 20) list.shift();
+  actorRecords.set(guildId, list);
+}
+
+// Reads the target of a command and remembers the user who ran it.
+export function trackUserCommand(guildId, userId, commandName, getOption) {
+  const entry = COMMAND_RULES[String(commandName || '').toLowerCase()];
+  if (!entry) return;
+  const [rule, optionName] = entry;
+  let value = null;
+  try { value = getOption?.(optionName); } catch { value = null; }
+  let targets = [];
+  if (typeof value === 'string') targets = optionName === 'users' ? (value.match(/\d{17,20}/g) || []) : [value];
+  else if (value?.id) targets = [value.id];
+  recordBotActor(guildId, userId, rule, targets);
+}
+
+function takeBotActor(guildId, rule, targetId) {
+  const now = Date.now();
+  const list = (actorRecords.get(guildId) || []).filter(item => now - item.at < ACTOR_TTL_MS);
+  actorRecords.set(guildId, list);
+  for (let i = list.length - 1; i >= 0; i--) {
+    const item = list[i];
+    if (item.rule !== rule) continue;
+    if (item.targets.length && targetId && !item.targets.includes(String(targetId))) continue;
+    // A mass action sends one audit entry per target; keep this record fresh for all of them.
+    item.at = now;
+    return item.userId;
+  }
+  return null;
+}
+
 export async function getAntinukeConfig(client, guildId) {
   const cached = cache.get(guildId);
   if (cached) return structuredClone(cached);
@@ -82,12 +130,18 @@ async function sendLog(guild, config, text, urgent = false) {
 
 export async function handleAuditEntry(entry, guild, client) {
   const name = ruleFor(entry);
-  const userId = entry.executorId;
-  // The bot's own actions are skipped: it punishes, hides channels and runs commands itself.
-  if (!name || !userId || userId === client.user.id) return;
+  let userId = entry.executorId;
+  if (!name || !userId) return;
   const config = await getAntinukeConfig(client, guild.id);
   const rule = config.rules[name];
   if (!rule?.enabled) return;
+
+  // The bot's own actions are skipped, unless a user asked the bot to do it.
+  // Then the user who ran the command, button or AI tool is counted.
+  if (userId === client.user.id) {
+    userId = takeBotActor(guild.id, name, entry.targetId);
+    if (!userId) return;
+  }
 
   const spec = ANTINUKE_RULES[name];
   const who = `<@${userId}> (${userId})`;

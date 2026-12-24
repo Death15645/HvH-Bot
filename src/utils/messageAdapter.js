@@ -12,6 +12,7 @@ import { ResponseCoordinator, buildPrefixUsage } from './responseCoordinator.js'
 import { enforceDefaultCommandPermissions } from './permissionGuard.js';
 import { isImage } from './messageImages.js';
 import { startCommandReaction, clearCommandReaction } from './messageReactions.js';
+import { trackUserCommand } from '../services/antinukeService.js';
 
 export { buildPrefixUsage };
 
@@ -330,6 +331,9 @@ export async function executePrefixCommand(command, message, args, client, prefi
     }
 
     loadingReaction = await startCommandReaction(message);
+    trackUserCommand(message.guild?.id, message.author.id, command.data?.name, name => {
+      try { return mockInteraction.options.getUser(name) || mockInteraction.options.getString(name); } catch { return null; }
+    });
     if (command.prefixExecute) {
       await command.prefixExecute(mockInteraction, guildConfig, client);
     } else {

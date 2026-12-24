@@ -11,7 +11,8 @@ import { installOptions, mayRun, resolveOptions, resolvePlanDefinition } from '.
 import { AUTOMOD_MODES, AUTOMOD_PUNISHMENTS, AUTOMOD_RULES, getAutomodConfig, saveAutomodConfig, normalizeBannedWord, syncNativeRules } from './automodService.js';
 import { getAutoHideConfig, updateAutoHideConfig } from './emergencyChannelPrivacy.js';
 import { getServerTagConfig } from './serverTagService.js';
-import { getAntinukeConfig } from './antinukeService.js';
+import { getAntinukeConfig, recordBotActor, trackUserCommand } from './antinukeService.js';
+import { isBotOwner } from '../config/bot.js';
 import { getGuildConfig } from './config/guildConfig.js';
 import { getWelcomeConfig } from '../utils/database.js';
 import { createMockInteraction } from '../utils/messageAdapter.js';
@@ -77,6 +78,11 @@ export const TOOLS = [
   tool('run_command', 'Run any other bot command in the current channel (tickets, giveaways, verification, logging, music and so on). Call get_command first.', { command: str('Command name'), path: { type: 'array', items: { type: 'string' }, description: 'Subcommand group and/or subcommand' }, options: { type: 'array', items: { type: 'object', properties: { name: { type: 'string' }, value: { type: 'string' } }, required: ['name', 'value'], additionalProperties: false } } }, ['command'])
 ];
 
+// AI tools that antinuke must count against the user who asked for them.
+const TOOL_RULES = {
+  ban_member: ['ban', 'user_id'], kick_member: ['kick', 'user_id'], timeout_member: ['mute', 'user_id'],
+  create_channel: ['channelCreate'], delete_channel: ['channelDelete'], create_role: ['roleCreate'], delete_role: ['roleDelete']
+};
 const READ_ONLY = new Set(['load_tools', 'get_server', 'find_members', 'get_settings', 'get_command']);
 const DESTRUCTIVE = new Set(['delete_channel', 'delete_role', 'kick_member', 'ban_member', 'purge_messages', 'run_command',
   'edit_server', 'edit_role_permissions', 'delete_emoji', 'delete_thread']);
@@ -145,6 +151,7 @@ async function runCommand(ctx, args, prompt) {
     client: ctx.client, attachments: ctx.source?.attachments || new Collection(), createdTimestamp: Date.now() }, command.data, []);
   installOptions(mock, resolved, definition.path);
   if (!(await enforceAbuseProtection(mock, command, args.command)).allowed) throw new Error('That command is on cooldown.');
+  trackUserCommand(ctx.guild.id, ctx.member.id, command.data.name, name => mock.options.getUser(name) || mock.options.getString(name));
   try { await command.execute(mock, config, ctx.client); }
   catch (error) { await handleInteractionError(mock, error, { type: 'ai_confirmed_command', command: args.command }); throw new Error('The command failed.'); }
   return 'The command ran. Its own reply in the channel shows the outcome; do not assume it succeeded.';
@@ -323,6 +330,10 @@ export async function executeTool(ctx, name, args) {
     takeQuota(ctx, name);
     ctx.changes++;
   }
+  const toolRule = TOOL_RULES[name];
+  if (toolRule && !(name === 'timeout_member' && !(Number(args.minutes) > 0))) {
+    recordBotActor(ctx.guild.id, ctx.member.id, toolRule[0], toolRule[1] ? [args[toolRule[1]]] : []);
+  }
   const result = name === 'run_command' ? await runCommand(ctx, args, prompt) : await (actions[name] || extraActions[name])(ctx, args);
   if (!READ_ONLY.has(name)) {
     await logEvent({ client: ctx.client, guild: ctx.guild, event: { action: 'AI Action: ' + name, target: JSON.stringify(args).slice(0, 500), executor: ctx.member.id } })
@@ -331,16 +342,32 @@ export async function executeTool(ctx, name, args) {
   return result;
 }
 
-const COOLDOWN_MS = 4000;
-const lastRequest = new Map();
+// A pause between AI replies for everyone except owners.
+const AI_DELAY_MS = 4000;
+const lastReplyAt = new Map();
+const answering = new Set();
 
-// One AI request every 4 seconds per user. The owner is exempt.
-function checkCooldown(userId) {
-  if (isAiOwner({ id: userId })) return;
-  const now = Date.now();
-  if (now - (lastRequest.get(userId) || 0) < COOLDOWN_MS) throw new AiRequestError('Please wait 4 seconds before asking again.');
-  lastRequest.set(userId, now);
-  if (lastRequest.size > 5000) lastRequest.delete(lastRequest.keys().next().value);
+// The AI owner, bot owners and the server owner never wait.
+function skipsAiDelay(member, guild) {
+  const id = member?.id || member?.user?.id;
+  return isAiOwner(member) || isBotOwner(id) || (guild?.ownerId && guild.ownerId === id);
+}
+
+// Waits until 4 seconds have passed since this user's last AI reply finished.
+// Returns true when a delay rule applies to this user.
+async function waitForAiDelay(member, guild) {
+  const id = member.id || member.user.id;
+  if (skipsAiDelay(member, guild)) return false;
+  if (answering.has(id)) throw new AiRequestError('Your last AI request is still running. Please wait for its reply.');
+  answering.add(id);
+  try {
+    const wait = AI_DELAY_MS - (Date.now() - (lastReplyAt.get(id) || 0));
+    if (wait > 0) await new Promise(resolve => setTimeout(resolve, wait));
+  } catch (error) {
+    answering.delete(id);
+    throw error;
+  }
+  return true;
 }
 
 export async function runAgent({ client, guild, member, channel, source = null, question, prefix = '?', context = '', onWaiting = null }) {
@@ -349,8 +376,8 @@ export async function runAgent({ client, guild, member, channel, source = null, 
   const identity = getIdentityAnswer(question, guild);
   if (identity) return identity;
   if (!question?.trim() || question.length > 3000) throw new AiRequestError('Enter a question of up to 3,000 characters.');
-  checkCooldown(member.id || member.user.id);
   const fresh = await guild.members.fetch({ user: member.id || member.user.id, force: true });
+  const delayed = await waitForAiDelay(fresh, guild);
   const ctx = { client, guild, member: fresh, channel, source, prefix, onWaiting, changes: 0, destructive: 0, messages: 0 };
 
   const master = isMaster(ctx);
@@ -378,7 +405,8 @@ export async function runAgent({ client, guild, member, channel, source = null, 
   }
   const input = [{ role: 'user', content: (context ? 'Your previous reply (context only):\n' + String(context).slice(0, 1500) + '\n\nRequest:\n' : '') + question.trim() + replyNote }];
 
-  return withAiSlot(guild.id, ctx.member.id, async () => {
+  try {
+  return await withAiSlot(guild.id, ctx.member.id, async () => {
     for (let round = 0; round < MAX_ROUNDS; round++) {
       const data = await createResponse({ instructions, input, tools, parallel_tool_calls: false,
         include: ['reasoning.encrypted_content'], max_output_tokens: 3000 });
@@ -408,4 +436,11 @@ export async function runAgent({ client, guild, member, channel, source = null, 
     }
     return { text: 'I stopped after too many steps. ' + ctx.changes + ' change(s) were attempted; please check the server.' };
   });
+  } finally {
+    if (delayed) {
+      lastReplyAt.set(ctx.member.id, Date.now());
+      if (lastReplyAt.size > 5000) lastReplyAt.delete(lastReplyAt.keys().next().value);
+      answering.delete(ctx.member.id);
+    }
+  }
 }

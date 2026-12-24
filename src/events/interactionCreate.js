@@ -20,6 +20,7 @@ import { isCollectorManagedComponent } from '../utils/collectorComponents.js';
 import { ResponseCoordinator } from '../utils/responseCoordinator.js';
 import { enforceDefaultCommandPermissions } from '../utils/permissionGuard.js';
 import { armCommandAcknowledgement } from '../utils/commandAcknowledgement.js';
+import { trackUserCommand } from '../services/antinukeService.js';
 
 const COMMAND_ERROR_SUBTYPES = {
   warn: 'warn_failed',
@@ -170,6 +171,9 @@ export default {
               return;
             }
 
+            trackUserCommand(interaction.guildId, interaction.user.id, command.data?.name || interaction.commandName, name => {
+              try { return interaction.options.getUser(name) || interaction.options.getString(name); } catch { return null; }
+            });
             await command.execute(interaction, guildConfig, client);
           } catch (error) {
             await handleInteractionError(interaction, error, withTraceContext({
