@@ -2,7 +2,7 @@
 // Safety limits are enforced here in code, not left to the model.
 import { ActionRowBuilder, ButtonBuilder, ButtonStyle, ChannelType, Collection, ComponentType, PermissionFlagsBits, PermissionsBitField } from 'discord.js';
 import { AI_INSTRUCTIONS, AiRequestError, createResponse, extractAnswer, withAiSlot } from './aiAnswers.js';
-import { AI_ROLE_DENIED, canUseAi } from './aiRoleAccess.js';
+import { AI_ROLE_DENIED, canUseAi, isAiOwner } from './aiRoleAccess.js';
 import { canViewCommandInfo } from './aiCommandAccess.js';
 import { assertAllowed, isMaster, takeQuota } from './aiAgentRules.js';
 import { EXTRA_TOOLS, extraActions } from './aiAgentExtraTools.js';
@@ -327,12 +327,25 @@ export async function executeTool(ctx, name, args) {
   return result;
 }
 
+const COOLDOWN_MS = 2000;
+const lastRequest = new Map();
+
+// One AI request every 2 seconds per user. The owner is exempt.
+function checkCooldown(userId) {
+  if (isAiOwner({ id: userId })) return;
+  const now = Date.now();
+  if (now - (lastRequest.get(userId) || 0) < COOLDOWN_MS) throw new AiRequestError('Please wait 2 seconds before asking again.');
+  lastRequest.set(userId, now);
+  if (lastRequest.size > 5000) lastRequest.delete(lastRequest.keys().next().value);
+}
+
 export async function runAgent({ client, guild, member, channel, source = null, question, prefix = '?', context = '', onWaiting = null }) {
   const config = await getGuildConfig(client, guild.id);
   if (!canUseAi(member, config, guild.id)) return { text: AI_ROLE_DENIED };
   const identity = getIdentityAnswer(question, guild);
   if (identity) return identity;
   if (!question?.trim() || question.length > 3000) throw new AiRequestError('Enter a question of up to 3,000 characters.');
+  checkCooldown(member.id || member.user.id);
   const fresh = await guild.members.fetch({ user: member.id || member.user.id, force: true });
   const ctx = { client, guild, member: fresh, channel, source, prefix, onWaiting, changes: 0, destructive: 0, messages: 0 };
 
