@@ -3,7 +3,7 @@
 
 import { normalizeEmbeds, normalizeForwardSnapshots } from '../utils/logging/mediaLogs.js';
 
-const MAX_ENTRIES = 5000;
+const MAX_ENTRIES = 2000;
 const TTL_MS = 30 * 60 * 1000;
 const cache = new Map();
 

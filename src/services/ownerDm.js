@@ -14,6 +14,7 @@ export const isDmController = userId => userId === BOT_DEVELOPER_ID;
 const HELP = [
   '**Owner controls**',
   '`servers`: every server I am in',
+  '`memory`: how much memory I am using',
   '`server <server ID>`: details and channel IDs',
   '`leave <server ID>`: make me leave (asks to confirm)',
   '`run <server ID> <#channel or ID> <command> [options]`: run a command there',
@@ -91,6 +92,12 @@ export async function handleOwnerDm(message, client) {
       const guilds = [...client.guilds.cache.values()];
       return await sendLines(message, [`I am in **${guilds.length}** server(s):`,
         ...guilds.map(g => `• ${g.name} · \`${g.id}\` · ${g.memberCount} members · owner <@${g.ownerId}>`)]);
+    }
+    if (action === 'memory') {
+      const mb = bytes => Math.round(bytes / 1048576) + ' MB';
+      const use = process.memoryUsage();
+      const messages = [...client.channels.cache.values()].reduce((sum, c) => sum + (c.messages?.cache.size || 0), 0);
+      return await say(message, `Total: **${mb(use.rss)}**\nJavaScript heap: ${mb(use.heapUsed)} of ${mb(use.heapTotal)}\nBuffers and native: ${mb(use.external)}\nCached: ${client.users.cache.size} users, ${messages} messages\nUptime: ${Math.round(process.uptime() / 60)} minutes`);
     }
     if (!['server', 'leave', 'run'].includes(action)) return await say(message, HELP);
 

@@ -1,7 +1,7 @@
 import { installBotRoleEmbedColor } from './utils/botRoleEmbedColor.js';
 import { checkTimedGiveaways } from './services/giveawayManager.js';
 import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Options, Partials } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -42,6 +42,9 @@ class TitanBot extends Client {
         GatewayIntentBits.AutoModerationExecution,                    
         GatewayIntentBits.GuildMessagePolls ?? (1 << 24),
       ],
+      // Memory limits: discord.js keeps 200 messages per channel by default.
+      makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 50, PresenceManager: 0 }),
+      sweepers: { ...Options.DefaultSweeperSettings, messages: { interval: 300, lifetime: 900 } },
       partials: [
         Partials.User,
         Partials.Channel,

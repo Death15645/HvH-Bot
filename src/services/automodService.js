@@ -26,6 +26,14 @@ const history = new Map();
 const cooldowns = new Map();
 const cache = new Map();
 
+// Drop message history older than the longest rule window, so old messages can be freed.
+setInterval(() => {
+  const cutoff = Date.now() - 60_000;
+  for (const [key, entries] of history) {
+    if (!entries.some(entry => entry.at >= cutoff)) history.delete(key);
+  }
+}, 60_000).unref();
+
 const clamp = (value, fallback, min, max) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Math.trunc(Number(value)))) : fallback;
 
 function normalizeRule(name, raw = {}, legacy = false) {

@@ -76,5 +76,5 @@ export function startServerTagSweep(client) {
     }
   };
   void sweep();
-  setInterval(sweep, 10 * 60 * 1000).unref();
+  setInterval(sweep, 60 * 60 * 1000).unref();
 }
