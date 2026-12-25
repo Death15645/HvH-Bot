@@ -245,17 +245,18 @@ export async function handleInviteJoin(member) {
 
       await writeData(client, guild.id, data);
 
+      const userLabel = `<@${user.id}> (${user.username})`;
       if (inviterId) {
         const total = getInviteStats(data, inviterId).total;
         await sendLog(client, guild, data.channelId,
-          `<@${user.id}> has been invited by ${inviterName} and has now ${total} invite${total === 1 ? '' : 's'}.`,
+          `${userLabel} joined the server, they were invited by ${inviterName}. They now have ${total} invite${total === 1 ? '' : 's'}.`,
           user.id);
       } else if (detected?.vanity) {
         await sendLog(client, guild, data.channelId,
-          `<@${user.id}> has joined the server with the vanity invite.`, user.id);
+          `${userLabel} joined the server with the vanity invite.`, user.id);
       } else {
         await sendLog(client, guild, data.channelId,
-          `<@${user.id}> has joined the server. I could not find who invited them.`, user.id);
+          `${userLabel} joined the server. I could not find who invited them.`, user.id);
       }
     });
   } catch (error) {
@@ -293,9 +294,10 @@ export async function handleInviteLeave(member) {
         await writeData(client, guild.id, data);
       }
 
+      const userLabel = `<@${user.id}> (${user.username})`;
       const content = inviterName
-        ? `<@${user.id}> left the server, they were invited by ${inviterName}.`
-        : `<@${user.id}> left the server.`;
+        ? `${userLabel} left the server, they were invited by ${inviterName}.`
+        : `${userLabel} left the server.`;
       await sendLog(client, guild, data.channelId, content, user.id);
     });
   } catch (error) {

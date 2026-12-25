@@ -172,13 +172,13 @@ async function punish(guild, userId, member, name, rule) {
   return `${rule.punishment} FAILED (check my permissions and role position)`;
 }
 
-async function report(guild, userId, channelId, name, rule, outcome, content) {
+async function report(guild, userId, username, channelId, name, rule, outcome, content) {
   if (!rule.logChannelId) return;
   try {
     const channel = await guild.channels.fetch(rule.logChannelId);
     const shown = String(content || '').replace(/`/g, "'").slice(0, 900) || '(no text)';
     await channel.send({
-      content: `🛡️ **Automod: ${AUTOMOD_RULES[name].label}**\nUser: <@${userId}> (${userId})\nChannel: <#${channelId}>\nMessage: ${outcome.message}\nPunishment: ${outcome.punishment}\n\`\`\`\n${shown}\n\`\`\``,
+      content: `🛡️ **Automod: ${AUTOMOD_RULES[name].label}**\nUser: <@${userId}> (${username || 'Unknown'})\nChannel: <#${channelId}>\nMessage: ${outcome.message}\nPunishment: ${outcome.punishment}\n\`\`\`\n${shown}\n\`\`\``,
       allowedMentions: { parse: [] }
     });
   } catch (error) { logger.warn(`Automod could not write to the ${name} log channel: ${error.message}`); }
@@ -223,7 +223,7 @@ export async function processAutomodMessage(message, client, { edited = false } 
       }
       const punishment = await punish(message.guild, message.author.id, message.member, name, rule);
       if (punishment !== null) {
-        await report(message.guild, message.author.id, message.channel.id, name, rule,
+        await report(message.guild, message.author.id, message.author.username, message.channel.id, name, rule,
           { message: deleted ? 'deleted' : 'could NOT be deleted', punishment }, content);
       }
       return true;
@@ -243,7 +243,7 @@ export async function handleBlockedMessage(execution, client) {
   const member = await guild.members.fetch(userId).catch(() => null);
   if (!member || isBypassed(member, guild.channels.cache.get(channelId), config)) return;
   const punishment = await punish(guild, userId, member, name, rule);
-  if (punishment !== null) await report(guild, userId, channelId, name, rule, { message: 'blocked before posting', punishment }, content);
+  if (punishment !== null) await report(guild, userId, member?.user?.username || 'Unknown', channelId, name, rule, { message: 'blocked before posting', punishment }, content);
 }
 
 export function describeAutomodConfig(config) {

@@ -45,7 +45,7 @@ export async function syncMember(member, config) {
     if (!config.logChannelId) return;
     const channel = await member.guild.channels.fetch(config.logChannelId).catch(() => null);
     await channel?.send({
-      content: `${wearing ? '🏷️ **Server tag adopted**' : '➖ **Server tag removed**'}\nUser: <@${member.id}> (${member.id})\nRole ${wearing ? 'added' : 'removed'}: <@&${role.id}>`,
+      content: `${wearing ? '🏷️ **Server tag adopted**' : '➖ **Server tag removed**'}\nUser: <@${member.id}> (${member.user.username})\nRole ${wearing ? 'added' : 'removed'}: <@&${role.id}>`,
       allowedMentions: { parse: [] }
     });
   } catch (error) {

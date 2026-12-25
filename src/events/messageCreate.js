@@ -14,6 +14,7 @@ import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { processAutomodMessage } from '../services/automodService.js';
 import { handleAiChatMessage } from '../services/aiChatMessages.js';
+import { handleAutoReactor } from '../services/autoReactorService.js';
 
 export default {
   name: Events.MessageCreate,
@@ -27,6 +28,8 @@ export default {
       const roleConfig = await getGuildConfig(client, message.guild.id);
       const automodProcessed = await processAutomodMessage(message, client);
       if (automodProcessed) return;
+
+      void handleAutoReactor(message, client).catch(error => logger.debug('Auto reactor failed: ' + error.message));
 
       if (await handleAiChatMessage(message, client, roleConfig)) return;
       if (isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) return;
