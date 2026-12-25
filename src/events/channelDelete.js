@@ -7,10 +7,37 @@ import {
 } from '../utils/database.js';
 import { getServerCounters, saveServerCounters } from '../services/serverstatsService.js';
 import { logger } from '../utils/logger.js';
+import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
+import { channelLabel, channelTypeLabel, formatValue } from '../utils/logging/detailHelpers.js';
 
 export default {
     name: 'channelDelete',
     async execute(channel, client) {
+        try {
+            if (channel.guild && !channel.isThread?.()) {
+                const lines = [
+                    `**Channel:** ${channelLabel(channel)}`,
+                    `**ID:** \`${channel.id}\``,
+                    `**Type:** ${channelTypeLabel(channel.type)}`,
+                    `**Category:** ${channel.parentId ? `<#${channel.parentId}>` : 'None'}`,
+                    `**Position:** ${formatValue(channel.rawPosition ?? channel.position)}`,
+                ];
+                await logEvent({
+                    client,
+                    guildId: channel.guild.id,
+                    eventType: EVENT_TYPES.CHANNEL_DELETE,
+                    data: {
+                        title: 'Channel deleted',
+                        lines,
+                        quoted: true,
+                        channelId: channel.id,
+                    },
+                });
+            }
+        } catch (error) {
+            logger.debug('Channel delete log failed: ' + error.message);
+        }
+
         
         if (channel.type === 0 && channel.guild) {
             try {

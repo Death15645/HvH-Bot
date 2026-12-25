@@ -1,7 +1,7 @@
 import { installBotRoleEmbedColor } from './utils/botRoleEmbedColor.js';
 import { checkTimedGiveaways } from './services/giveawayManager.js';
 import 'dotenv/config';
-import { Client, Collection, GatewayIntentBits } from 'discord.js';
+import { Client, Collection, GatewayIntentBits, Partials } from 'discord.js';
 import { REST } from '@discordjs/rest';
 import express from 'express';
 import cron from 'node-cron';
@@ -35,7 +35,23 @@ class TitanBot extends Client {
 
         GatewayIntentBits.GuildBans,
         GatewayIntentBits.GuildModeration,
+        GatewayIntentBits.GuildExpressions ?? GatewayIntentBits.GuildEmojisAndStickers ?? (1 << 3),
+        GatewayIntentBits.GuildWebhooks ?? (1 << 5),
+        GatewayIntentBits.GuildScheduledEvents ?? (1 << 16),
+        GatewayIntentBits.AutoModerationConfiguration ?? (1 << 20),
         GatewayIntentBits.AutoModerationExecution,                    
+        GatewayIntentBits.GuildMessagePolls ?? (1 << 24),
+      ],
+      partials: [
+        Partials.User,
+        Partials.Channel,
+        Partials.GuildMember,
+        Partials.Message,
+        Partials.Reaction,
+        Partials.GuildScheduledEvent,
+        Partials.ThreadMember,
+        Partials.Poll,
+        Partials.PollAnswer,
       ],
     });
 

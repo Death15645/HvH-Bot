@@ -110,8 +110,8 @@ function buildDashboardEmbed(config, guild) {
                 inline: true,
             },
             {
-                name: '📋 Log Channel',
-                value: formatChannelMention(guild, config.logging?.channels?.audit),
+                name: '📋 Text Log Channel',
+                value: formatChannelMention(guild, config.logging?.channels?.text),
                 inline: true,
             },
             {
@@ -158,8 +158,8 @@ function buildSettingsSelect(guildId) {
                     .setValue('modRole')
                     .setEmoji('🛡️'),
                 new StringSelectMenuOptionBuilder()
-                    .setLabel('Log Channel')
-                    .setDescription('Channel for system log messages')
+                    .setLabel('Text Log Channel')
+                    .setDescription('Channel for deleted and edited message logs')
                     .setValue('logChannelId')
                     .setEmoji('📋'),
             ),

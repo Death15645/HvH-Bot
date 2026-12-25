@@ -9,7 +9,7 @@ import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 export default {
     data: new SlashCommandBuilder()
         .setName('logging')
-        .setDescription('Manage server logging — channels, filters, and event categories.')
+        .setDescription('Manage server logging — one channel for each log category.')
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
         .setDMPermission(false)
         .addSubcommand((subcommand) =>
@@ -27,7 +27,11 @@ export default {
                         .setDescription('Which log destination to configure.')
                         .setRequired(true)
                         .addChoices(
-                            { name: 'Audit (moderation, messages, members…)', value: 'audit' },
+                            { name: 'Text (deleted and edited messages with files)', value: 'text' },
+                            { name: 'Channels (channels, emoji, events, polls)', value: 'channels' },
+                            { name: 'Roles (roles and Discord AutoMod)', value: 'roles' },
+                            { name: 'Server (bans, kicks, mutes, server, webhooks)', value: 'server' },
+                            { name: 'Users (users, voice, threads, soundboard)', value: 'users' },
                             { name: 'Applications', value: 'applications' },
                             { name: 'Reports', value: 'reports' },
                         ),

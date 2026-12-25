@@ -1,4 +1,4 @@
-import { Events, EmbedBuilder, PermissionFlagsBits } from 'discord.js';
+import { Events, EmbedBuilder, PermissionFlagsBits, AuditLogEvent } from 'discord.js';
 import { getColor, botConfig } from '../config/bot.js';
 import { getWelcomeConfig, getUserApplications, deleteApplication } from '../utils/database.js';
 import { formatWelcomeMessage } from '../utils/welcome.js';
@@ -6,6 +6,8 @@ import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { getServerCounters, updateCounter } from '../services/serverstatsService.js';
 import { handleInviteLeave } from '../services/inviteTrackerService.js';
 import { logger } from '../utils/logger.js';
+import { userLabel } from '../utils/logging/detailHelpers.js';
+import { findRecentAuditEntry, executorLabel, isBotExecutor } from '../utils/logging/auditLookup.js';
 
 export default {
   name: Events.GuildMemberRemove,
@@ -15,6 +17,35 @@ export default {
     try {
         const { guild, user } = member;
         await handleInviteLeave(member).catch(error => logger.warn('Invite tracker leave failed: ' + error.message));
+
+        try {
+            const kickEntry = await findRecentAuditEntry(guild, {
+                type: AuditLogEvent.MemberKick,
+                targetId: user.id,
+                maxAgeMs: 15000,
+            });
+            if (kickEntry && !isBotExecutor(kickEntry, member.client)) {
+                const lines = [
+                    `**User:** ${userLabel(user)}`,
+                    `**Moderator:** ${executorLabel(kickEntry)}`,
+                ];
+                if (kickEntry.reason) lines.push(`**Reason:** ${kickEntry.reason}`);
+                await logEvent({
+                    client: member.client,
+                    guildId: guild.id,
+                    eventType: EVENT_TYPES.MODERATION_KICK,
+                    data: {
+                        title: 'Member kicked',
+                        lines,
+                        quoted: true,
+                        thumbnail: user.displayAvatarURL({ dynamic: true }),
+                        userId: user.id,
+                    }
+                });
+            }
+        } catch (error) {
+            logger.debug('Error logging manual kick:', error);
+        }
         
         const welcomeConfig = await getWelcomeConfig(member.client, guild.id);
         

@@ -32,7 +32,7 @@ const SETTING_CONFLICTS = {
 };
 
 const LEGACY_LOGGING_KEY_MAP = {
-    logChannelId: 'audit',
+    logChannelId: 'text',
     reportChannelId: 'reports',
 };
 

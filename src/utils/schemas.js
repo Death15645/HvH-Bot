@@ -12,11 +12,15 @@ export const LogIgnoreSchema = z
 
 export const LoggingChannelsSchema = z
   .object({
-    audit: z.string().nullable().optional(),
+    text: z.string().nullable().optional(),
+    channels: z.string().nullable().optional(),
+    roles: z.string().nullable().optional(),
+    server: z.string().nullable().optional(),
+    users: z.string().nullable().optional(),
     applications: z.string().nullable().optional(),
     reports: z.string().nullable().optional(),
   })
-  .default({ audit: null, applications: null, reports: null });
+  .default({ text: null, channels: null, roles: null, server: null, users: null, applications: null, reports: null });
 
 export const LoggingConfigSchema = z
   .object({
@@ -105,7 +109,7 @@ export const EconomyDataSchema = z
 
 const DEFAULT_LOGGING = {
   enabled: false,
-  channels: { audit: null, applications: null, reports: null },
+  channels: { text: null, channels: null, roles: null, server: null, users: null, applications: null, reports: null },
   ignore: { users: [], channels: [] },
   enabledEvents: {},
 };
@@ -113,17 +117,10 @@ const DEFAULT_LOGGING = {
 function migrateLoggingConfig(raw = {}, legacy = {}) {
   const base = typeof raw === 'object' && raw !== null ? raw : {};
   const {
-    logChannelId,
     reportChannelId,
     enableLogging,
     logIgnore,
   } = legacy;
-
-  const auditChannel =
-    base.channels?.audit ??
-    base.channelId ??
-    logChannelId ??
-    null;
 
   const applicationsChannel = base.channels?.applications ?? null;
 
@@ -137,21 +134,21 @@ function migrateLoggingConfig(raw = {}, legacy = {}) {
     channels: base.ignore?.channels ?? logIgnore?.channels ?? [],
   };
 
-  let enabled = base.enabled ?? false;
-  if (enableLogging === false) {
-    enabled = false;
-  } else if (auditChannel && base.enabled === undefined && enableLogging !== false) {
-    enabled = base.enabled ?? Boolean(enableLogging);
-  }
+  const enabled = enableLogging === false ? false : (base.enabled ?? false);
 
   const { channelId: _legacyChannelId, ignore: _ignore, channels: _channels, ...rest } = base;
 
+  // The old all-in-one audit channel is removed. Each log category has its own channel now.
   return {
     ...DEFAULT_LOGGING,
     ...rest,
     enabled,
     channels: {
-      audit: auditChannel,
+      text: base.channels?.text ?? null,
+      channels: base.channels?.channels ?? null,
+      roles: base.channels?.roles ?? null,
+      server: base.channels?.server ?? null,
+      users: base.channels?.users ?? null,
       applications: applicationsChannel,
       reports: reportsChannel,
     },

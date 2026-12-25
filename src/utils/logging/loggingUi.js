@@ -19,10 +19,20 @@ const EVENT_TYPES_BY_CATEGORY = Object.values(EVENT_TYPES).reduce((accumulator, 
 }, {});
 
 export const DASHBOARD_CATEGORIES = [
-  'moderation',
   'message',
+  'channel',
+  'emoji',
+  'event',
+  'poll',
+  'automod',
   'role',
+  'moderation',
+  'server',
   'member',
+  'user',
+  'voice',
+  'thread',
+  'soundboard',
   'leveling',
   'reactionrole',
   'giveaway',
@@ -32,10 +42,20 @@ export const DASHBOARD_CATEGORIES = [
 ];
 
 const DASHBOARD_CATEGORY_EMOJIS = {
-  moderation: '🔨',
   message: '✉️',
+  channel: '📁',
+  emoji: '😀',
+  event: '📅',
+  poll: '📊',
+  automod: '🛡️',
   role: '🏷️',
+  moderation: '🔨',
+  server: '⚙️',
   member: '👥',
+  user: '👤',
+  voice: '🔊',
+  thread: '🧵',
+  soundboard: '🔔',
   leveling: '📈',
   reactionrole: '🎭',
   giveaway: '🎁',
@@ -45,10 +65,20 @@ const DASHBOARD_CATEGORY_EMOJIS = {
 };
 
 export const DASHBOARD_CATEGORY_LABELS = {
-  moderation: 'Moderation',
   message: 'Messages',
+  channel: 'Channels',
+  emoji: 'Emoji & Stickers',
+  event: 'Events',
+  poll: 'Polls',
+  automod: 'AutoMod',
   role: 'Roles',
+  moderation: 'Moderation',
+  server: 'Server',
   member: 'Members',
+  user: 'Users',
+  voice: 'Voice',
+  thread: 'Threads',
+  soundboard: 'Soundboard',
   leveling: 'Leveling',
   reactionrole: 'Reaction Roles',
   giveaway: 'Giveaways',
@@ -95,10 +125,30 @@ export function createLoggingMainMenuSelect() {
       .setPlaceholder('Choose a setting to configure…')
       .addOptions(
         new StringSelectMenuOptionBuilder()
-          .setLabel('Set Audit Log Channel')
-          .setDescription('Moderation, messages, members, roles, etc.')
-          .setValue('set:audit')
-          .setEmoji('🧾'),
+          .setLabel('Set Text Log Channel')
+          .setDescription('Deleted and edited messages with files')
+          .setValue('set:text')
+          .setEmoji('✉️'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Set Channels Log Channel')
+          .setDescription('Channels, emoji, events and polls')
+          .setValue('set:channels')
+          .setEmoji('📁'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Set Roles Log Channel')
+          .setDescription('Roles and Discord AutoMod logs')
+          .setValue('set:roles')
+          .setEmoji('🏷️'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Set Server Log Channel')
+          .setDescription('Bans, kicks, mutes, server and webhooks')
+          .setValue('set:server')
+          .setEmoji('🔨'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Set Users Log Channel')
+          .setDescription('Users, voice, threads and soundboard')
+          .setValue('set:users')
+          .setEmoji('👥'),
         new StringSelectMenuOptionBuilder()
           .setLabel('Set Applications Channel')
           .setDescription('New applications and review updates')
@@ -110,8 +160,24 @@ export function createLoggingMainMenuSelect() {
           .setValue('set:reports')
           .setEmoji('🚨'),
         new StringSelectMenuOptionBuilder()
-          .setLabel('Clear Audit Channel')
-          .setValue('clear:audit')
+          .setLabel('Clear Text Log Channel')
+          .setValue('clear:text')
+          .setEmoji('🗑️'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Clear Channels Log Channel')
+          .setValue('clear:channels')
+          .setEmoji('🗑️'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Clear Roles Log Channel')
+          .setValue('clear:roles')
+          .setEmoji('🗑️'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Clear Server Log Channel')
+          .setValue('clear:server')
+          .setEmoji('🗑️'),
+        new StringSelectMenuOptionBuilder()
+          .setLabel('Clear Users Log Channel')
+          .setValue('clear:users')
           .setEmoji('🗑️'),
         new StringSelectMenuOptionBuilder()
           .setLabel('Clear Applications Channel')
@@ -138,8 +204,8 @@ export function createLoggingMainMenuSelect() {
 export function createLoggingMainActionRow(loggingEnabled = false) {
   return new ActionRowBuilder().addComponents(
     new ButtonBuilder()
-      .setCustomId('log_dash_toggle:audit_enabled')
-      .setLabel('Audit Logging')
+      .setCustomId('log_dash_toggle:logging_enabled')
+      .setLabel('Logging')
       .setStyle(loggingEnabled ? ButtonStyle.Success : ButtonStyle.Danger),
     new ButtonBuilder()
       .setCustomId('log_dash_refresh')

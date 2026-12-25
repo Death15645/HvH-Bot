@@ -32,7 +32,7 @@ export const DEFAULT_GUILD_CONFIG = {
     autoRole: null,
     logging: {
         enabled: false,
-        channels: { audit: null, applications: null, reports: null },
+        channels: { text: null, channels: null, roles: null, server: null, users: null, applications: null, reports: null },
         ignore: { users: [], channels: [] },
         enabledEvents: {},
     },

@@ -11,7 +11,7 @@ import {
   splitComparisonFields,
 } from '../utils/logging/logEmbeds.js';
 
-const LOG_DESTINATIONS = ['audit', 'applications', 'reports'];
+const LOG_DESTINATIONS = ['text', 'channels', 'roles', 'server', 'users', 'applications', 'reports'];
 
 const EVENT_TYPES = {
   MODERATION_BAN: 'moderation.ban',
@@ -60,6 +60,55 @@ const EVENT_TYPES = {
   APPLICATION_REVIEW: 'application.review',
 
   REPORT_FILE: 'report.file',
+
+  CHANNEL_CREATE: 'channel.create',
+  CHANNEL_UPDATE: 'channel.update',
+  CHANNEL_DELETE: 'channel.delete',
+  CHANNEL_PINS_UPDATE: 'channel.pinsupdate',
+
+  EMOJI_CREATE: 'emoji.create',
+  EMOJI_UPDATE: 'emoji.update',
+  EMOJI_DELETE: 'emoji.delete',
+  STICKER_CREATE: 'emoji.stickercreate',
+  STICKER_UPDATE: 'emoji.stickerupdate',
+  STICKER_DELETE: 'emoji.stickerdelete',
+
+  EVENT_CREATE: 'event.create',
+  EVENT_UPDATE: 'event.update',
+  EVENT_DELETE: 'event.delete',
+  EVENT_USER_ADD: 'event.useradd',
+  EVENT_USER_REMOVE: 'event.userremove',
+
+  POLL_CREATE: 'poll.create',
+  POLL_END: 'poll.end',
+  POLL_VOTE_ADD: 'poll.voteadd',
+  POLL_VOTE_REMOVE: 'poll.voteremove',
+
+  AUTOMOD_RULE_CREATE: 'automod.rulecreate',
+  AUTOMOD_RULE_UPDATE: 'automod.ruleupdate',
+  AUTOMOD_RULE_DELETE: 'automod.ruledelete',
+
+  ROLE_MEMBER_ADD: 'role.memberadd',
+  ROLE_MEMBER_REMOVE: 'role.memberremove',
+
+  SERVER_UPDATE: 'server.update',
+  SERVER_WEBHOOK_UPDATE: 'server.webhookupdate',
+
+  USER_UPDATE: 'user.update',
+
+  VOICE_JOIN: 'voice.join',
+  VOICE_LEAVE: 'voice.leave',
+  VOICE_MOVE: 'voice.move',
+  VOICE_STATE: 'voice.state',
+
+  THREAD_CREATE: 'thread.create',
+  THREAD_UPDATE: 'thread.update',
+  THREAD_DELETE: 'thread.delete',
+  THREAD_MEMBERS_UPDATE: 'thread.membersupdate',
+
+  SOUNDBOARD_CREATE: 'soundboard.create',
+  SOUNDBOARD_UPDATE: 'soundboard.update',
+  SOUNDBOARD_DELETE: 'soundboard.delete',
 };
 
 const EVENT_COLORS = {
@@ -100,6 +149,44 @@ const EVENT_COLORS = {
   'application.submit': 0x5865F2,
   'application.review': 0x57F287,
   'report.file': 0xED4245,
+  'channel.create': 0x57F287,
+  'channel.update': 0x3498DB,
+  'channel.delete': 0xED4245,
+  'channel.pinsupdate': 0xFEE75C,
+  'emoji.create': 0x57F287,
+  'emoji.update': 0x3498DB,
+  'emoji.delete': 0xED4245,
+  'emoji.stickercreate': 0x57F287,
+  'emoji.stickerupdate': 0x3498DB,
+  'emoji.stickerdelete': 0xED4245,
+  'event.create': 0x57F287,
+  'event.update': 0x3498DB,
+  'event.delete': 0xED4245,
+  'event.useradd': 0x57F287,
+  'event.userremove': 0xE74C3C,
+  'poll.create': 0x5865F2,
+  'poll.end': 0xFEE75C,
+  'poll.voteadd': 0x57F287,
+  'poll.voteremove': 0xE74C3C,
+  'automod.rulecreate': 0x57F287,
+  'automod.ruleupdate': 0x3498DB,
+  'automod.ruledelete': 0xED4245,
+  'role.memberadd': 0x57F287,
+  'role.memberremove': 0xE74C3C,
+  'server.update': 0x3498DB,
+  'server.webhookupdate': 0x5865F2,
+  'user.update': 0x3498DB,
+  'voice.join': 0x57F287,
+  'voice.leave': 0xE74C3C,
+  'voice.move': 0x3498DB,
+  'voice.state': 0xFEE75C,
+  'thread.create': 0x57F287,
+  'thread.update': 0x3498DB,
+  'thread.delete': 0xED4245,
+  'thread.membersupdate': 0x5865F2,
+  'soundboard.create': 0x57F287,
+  'soundboard.update': 0x3498DB,
+  'soundboard.delete': 0xED4245,
 };
 
 const EVENT_ICONS = {
@@ -140,21 +227,71 @@ const EVENT_ICONS = {
   'application.submit': '📝',
   'application.review': '📋',
   'report.file': '🚨',
+  'channel.create': '➕',
+  'channel.update': '🔄',
+  'channel.delete': '➖',
+  'channel.pinsupdate': '📌',
+  'emoji.create': '😀',
+  'emoji.update': '😀',
+  'emoji.delete': '😀',
+  'emoji.stickercreate': '🧩',
+  'emoji.stickerupdate': '🧩',
+  'emoji.stickerdelete': '🧩',
+  'event.create': '📅',
+  'event.update': '📅',
+  'event.delete': '📅',
+  'event.useradd': '📅',
+  'event.userremove': '📅',
+  'poll.create': '📊',
+  'poll.end': '📊',
+  'poll.voteadd': '🗳️',
+  'poll.voteremove': '🗳️',
+  'automod.rulecreate': '🛡️',
+  'automod.ruleupdate': '🛡️',
+  'automod.ruledelete': '🛡️',
+  'role.memberadd': '🏷️',
+  'role.memberremove': '🏷️',
+  'server.update': '⚙️',
+  'server.webhookupdate': '🪝',
+  'user.update': '👤',
+  'voice.join': '🔊',
+  'voice.leave': '🔇',
+  'voice.move': '🔁',
+  'voice.state': '🎙️',
+  'thread.create': '🧵',
+  'thread.update': '🧵',
+  'thread.delete': '🧵',
+  'thread.membersupdate': '🧵',
+  'soundboard.create': '🔔',
+  'soundboard.update': '🔔',
+  'soundboard.delete': '🔔',
 };
 
 const CATEGORY_DESTINATION = {
   application: 'applications',
   report: 'reports',
+  message: 'text',
+  channel: 'channels',
+  emoji: 'channels',
+  event: 'channels',
+  poll: 'channels',
+  automod: 'roles',
+  role: 'roles',
+  reactionrole: 'roles',
+  moderation: 'server',
+  server: 'server',
+  giveaway: 'server',
+  counter: 'server',
+  member: 'users',
+  user: 'users',
+  leveling: 'users',
+  voice: 'users',
+  thread: 'users',
+  soundboard: 'users',
 };
 
 export function resolveLogChannel(config, destination) {
   const channels = config?.logging?.channels || {};
-  if (destination && channels[destination]) {
-    return channels[destination];
-  }
-  if (destination === 'audit') {
-    return channels.audit ?? config?.logging?.channelId ?? config?.logChannelId ?? null;
-  }
   return channels[destination] ?? null;
 }
 
@@ -191,7 +328,7 @@ function getLogChannelForEvent(config, eventType, overrideChannelId = null) {
   }
 
   const category = eventType?.split('.')[0];
-  const destination = CATEGORY_DESTINATION[category] || 'audit';
+  const destination = CATEGORY_DESTINATION[category] || 'server';
   return resolveLogChannel(config, destination);
 }
 
@@ -256,7 +393,21 @@ export async function logEvent({
       messageOptions.files = attachments;
     }
 
-    const sent = await channel.send(messageOptions);
+    let sent;
+    try {
+      sent = await channel.send(messageOptions);
+    } catch (sendError) {
+      const tooLarge = sendError?.code === 40005 || sendError?.status === 413
+        || /too large|maximum size|exceed/i.test(sendError?.message || '');
+      if (attachments.length > 0 && tooLarge) {
+        logger.warn(`Log attachments were too large in channel ${logChannelId}; sending the embed with links only.`);
+        delete messageOptions.files;
+        messageOptions.embeds = [createLogEmbed(guild, eventType, { ...data, image: undefined })];
+        sent = await channel.send(messageOptions);
+      } else {
+        throw sendError;
+      }
+    }
     logger.info(`Event logged: ${eventType} in guild ${guildId}`);
     return sent;
   } catch (error) {
@@ -330,6 +481,7 @@ function createLogEmbed(guild, eventType, data) {
     title,
     description: description || undefined,
     thumbnail: data.thumbnail || undefined,
+    image: data.image || undefined,
     inlineFields,
     fields: data.blockFields || [],
     author: data.author || null,
@@ -355,8 +507,7 @@ export async function getLoggingStatus(client, guildId) {
 
   return {
     enabled: logging.enabled || false,
-    channels: logging.channels || { audit: null, applications: null, reports: null },
-    channelId: logging.channels?.audit ?? null,
+    channels: logging.channels || { text: null, channels: null, roles: null, server: null, users: null, applications: null, reports: null },
     ignore: getIgnoreList(config),
     enabledEvents: logging.enabledEvents || {},
     allEventTypes: EVENT_TYPES,
@@ -416,9 +567,9 @@ export async function setLogChannel(client, guildId, destination, channelId) {
   }
 }
 
-/** @deprecated Use setLogChannel(client, guildId, 'audit', channelId) */
+/** @deprecated Use setLogChannel(client, guildId, 'text', channelId) */
 export async function setLoggingChannel(client, guildId, channelId) {
-  return setLogChannel(client, guildId, 'audit', channelId);
+  return setLogChannel(client, guildId, 'text', channelId);
 }
 
 export async function setLoggingEnabled(client, guildId, enabled) {

@@ -34,7 +34,11 @@ import {
 const LOGGING_CATEGORIES = [...new Set(Object.values(EVENT_TYPES).map((eventType) => eventType.split('.')[0]))];
 
 const DESTINATION_LABELS = {
-  audit: 'Audit Log',
+  text: 'Text Logs',
+  channels: 'Channels / Emoji / Events / Polls',
+  roles: 'Roles & AutoMod',
+  server: 'Server & Moderation',
+  users: 'Users / Voice / Threads / Soundboard',
   applications: 'Applications',
   reports: 'Reports',
 };
@@ -115,7 +119,7 @@ async function handleToggle(interaction) {
   const status = await getLoggingStatus(interaction.client, interaction.guildId);
   const onCategoriesView = isCategoriesView(interaction);
 
-  if (eventType === 'audit_enabled') {
+  if (eventType === 'audit_enabled' || eventType === 'logging_enabled') {
     await setLoggingEnabled(interaction.client, interaction.guildId, !Boolean(status.enabled));
   } else if (eventType === 'all') {
     const newState = !Object.values(status.enabledEvents).every((v) => v !== false);
@@ -127,7 +131,7 @@ async function handleToggle(interaction) {
     await toggleEventLogging(interaction.client, interaction.guildId, eventType, !currentState);
   }
 
-  if (onCategoriesView || (eventType !== 'audit_enabled' && eventType.includes('.*'))) {
+  if (onCategoriesView || ((eventType !== 'audit_enabled' && eventType !== 'logging_enabled') && eventType.includes('.*'))) {
     const { embed, components } = await buildLoggingCategoriesView(interaction, interaction.client);
     return interaction.update({ embeds: [embed], components, content: null });
   }
@@ -205,7 +209,7 @@ async function handleAddFilterModal(interaction) {
     await updateIgnoreList(interaction.client, interaction.guildId, { action: 'add', type: filterType, id });
 
     await modalSubmission.reply({
-      embeds: [successEmbed('Filter Added', `${filterType === 'user' ? 'User' : 'Channel'} \`${id}\` will be ignored in audit logs.`)],
+      embeds: [successEmbed('Filter Added', `${filterType === 'user' ? 'User' : 'Channel'} \`${id}\` will be ignored in logs.`)],
       flags: MessageFlags.Ephemeral,
     });
 

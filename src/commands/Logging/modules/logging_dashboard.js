@@ -44,7 +44,11 @@ export async function buildLoggingDashboardView(interaction, client) {
   const auditEnabled = Boolean(loggingStatus.enabled);
   const channels = loggingStatus.channels || {};
 
-  const auditChannel = await formatChannelMention(interaction.guild, channels.audit);
+  const textChannel = await formatChannelMention(interaction.guild, channels.text);
+  const channelsChannel = await formatChannelMention(interaction.guild, channels.channels);
+  const rolesChannel = await formatChannelMention(interaction.guild, channels.roles);
+  const serverChannel = await formatChannelMention(interaction.guild, channels.server);
+  const usersChannel = await formatChannelMention(interaction.guild, channels.users);
   const applicationsChannel = await formatChannelMention(interaction.guild, channels.applications);
   const reportsChannel = await formatChannelMention(interaction.guild, channels.reports);
   const lifecycleChannel = await formatChannelMention(interaction.guild, guildConfig.ticketLogsChannelId);
@@ -76,7 +80,11 @@ export async function buildLoggingDashboardView(interaction, client) {
       {
         name: 'Log Channels',
         value: [
-          `**Audit:** ${auditChannel}`,
+          `**Text (messages):** ${textChannel}`,
+          `**Channels / Emoji / Events / Polls:** ${channelsChannel}`,
+          `**Roles & AutoMod:** ${rolesChannel}`,
+          `**Server & Moderation:** ${serverChannel}`,
+          `**Users / Voice / Threads / Soundboard:** ${usersChannel}`,
           `**Applications:** ${applicationsChannel}`,
           `**Reports:** ${reportsChannel}`,
         ].join('\n'),
@@ -112,7 +120,7 @@ export async function buildLoggingCategoriesView(interaction, client) {
     .setTitle('📋 Event Categories')
     .setDescription(
       auditEnabled
-        ? 'Toggle which types of events are logged to your audit channel.'
+        ? 'Toggle which types of events are logged to their category channel.'
         : '⚠️ Logging is disabled. Enable it from the main dashboard to send logs.',
     )
     .setColor(getColor('info'))
@@ -138,7 +146,7 @@ export async function buildLoggingFilterView(interaction, client) {
 
   const embed = new EmbedBuilder()
     .setTitle('🔇 Log Ignore Filters')
-    .setDescription('Users and channels on this list will be skipped when sending audit logs.')
+    .setDescription('Users and channels on this list will be skipped when sending logs.')
     .setColor(getColor('info'))
     .addFields(
       { name: 'Ignored Users', value: userLines.slice(0, 1024), inline: false },

@@ -7,7 +7,11 @@ import { logger } from '../../../utils/logger.js';
 import { replyUserError, ErrorTypes } from '../../../utils/errorHandler.js';
 import { isCommandAccessAllowed } from '../../../services/commandRoleAccess.js';
 const DESTINATION_LABELS = {
-  audit: 'Audit Log',
+  text: 'Text Logs',
+  channels: 'Channels / Emoji / Events / Polls',
+  roles: 'Roles & AutoMod',
+  server: 'Server & Moderation',
+  users: 'Users / Voice / Threads / Soundboard',
   applications: 'Applications',
   reports: 'Reports',
 };

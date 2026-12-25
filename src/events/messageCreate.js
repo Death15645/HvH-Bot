@@ -15,12 +15,21 @@ import { isCommandEnabled } from '../services/commandAccessService.js';
 import { processAutomodMessage } from '../services/automodService.js';
 import { handleAiChatMessage } from '../services/aiChatMessages.js';
 import { handleAutoReactor } from '../services/autoReactorService.js';
+import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
+import { cacheMessageForLogs } from '../services/messageLogCache.js';
+import { formatLogLine } from '../utils/logging/logEmbeds.js';
+import { truncate, userLabel } from '../utils/logging/detailHelpers.js';
 
 export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
       if (message.author.bot || !message.guild) return;
+
+      cacheMessageForLogs(message);
+      if (message.poll) {
+        void logPollCreated(message, client).catch(error => logger.debug('Poll log failed: ' + error.message));
+      }
 
       logger.debug(`Message received from ${message.author.tag}: ${message.content}`);
 
@@ -40,6 +49,42 @@ export default {
     }
   }
 };
+
+async function logPollCreated(message, client) {
+  const poll = message.poll;
+  if (!poll) return;
+
+  const answers = [...poll.answers.values()].map((answer, index) => {
+    const emoji = answer.emoji?.toString?.() || '';
+    const text = answer.text || emoji || `Answer ${index + 1}`;
+    return `${index + 1}. ${text}`;
+  });
+
+  const lines = [
+    formatLogLine('Author', userLabel(message.author)),
+    formatLogLine('Channel', message.channel ? `${message.channel.name} ${message.channel}` : 'Unknown'),
+    formatLogLine('Question', poll.question?.text || '(no question)'),
+    formatLogLine('Answers', answers.join(' | ') || 'None'),
+  ];
+  if (poll.allowMultiselect) lines.push(formatLogLine('Multiple choices', 'Yes'));
+  if (poll.expiresTimestamp) {
+    lines.push(formatLogLine('Ends', `<t:${Math.floor(poll.expiresTimestamp / 1000)}:R>`));
+  }
+
+  await logEvent({
+    client,
+    guildId: message.guild.id,
+    eventType: EVENT_TYPES.POLL_CREATE,
+    data: {
+      title: 'Poll created',
+      lines,
+      quoted: true,
+      section: { title: 'Poll', body: truncate(poll.question?.text || '(no question)', 500) },
+      userId: message.author.id,
+      channelId: message.channel.id,
+    },
+  });
+}
 
 async function handlePrefixCommand(message, client, roleConfig) {
   try {

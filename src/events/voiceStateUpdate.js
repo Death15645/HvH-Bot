@@ -9,6 +9,7 @@ import {
 import { sanitizeInput } from '../utils/validation.js';
 import { logger } from '../utils/logger.js';
 import { handleMusicVoiceState } from '../services/music/musicVoiceState.js';
+import { logVoiceStateChange } from '../utils/logging/voiceLogs.js';
 
 const channelCreationCooldown = new Map();
 const VOICE_CREATE_COOLDOWN_MS = 2000;
@@ -22,7 +23,10 @@ const MAX_TRACKED_COOLDOWNS = 10000;
 export default {
     name: 'voiceStateUpdate',
     async execute(oldState, newState, client) {
-        if (newState.member.user.bot) return;
+        if ((newState.member?.user ?? oldState.member?.user)?.bot) return;
+
+        void logVoiceStateChange(oldState, newState, client)
+            .catch(error => logger.debug('Voice log failed: ' + error.message));
 
         const guildId = newState.guild.id;
         const userId = newState.member.id;
