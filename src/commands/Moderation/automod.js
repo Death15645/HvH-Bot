@@ -11,9 +11,9 @@ import {
 } from '../../services/automodService.js';
 
 // Command and option names follow the server's own wording for each rule.
-const COMMANDS = { 'discord-invites': 'invites', 'normal-links': 'links', spam: 'spam', mention: 'mentions', 'long-text': 'longtext', bannedwords: 'bannedwords', 'emoji-spam': 'emojispam' };
-const LIMIT_OPTION = { spam: 'text', mentions: 'mention', longtext: 'total_words', emojispam: 'emoji' };
-const LIMIT_HELP = { spam: 'How many texts are allowed', mentions: 'How many mentions are allowed', longtext: 'Total words allowed in one text', emojispam: 'How many emojis are allowed' };
+const COMMANDS = { 'discord-invites': 'invites', 'normal-links': 'links', spam: 'spam', mention: 'mentions', 'long-text': 'longtext', bannedwords: 'bannedwords', 'emoji-spam': 'emojispam', 'attachment-spam': 'attachmentspam' };
+const LIMIT_OPTION = { spam: 'text', mentions: 'mention', longtext: 'total_words', emojispam: 'emoji', attachmentspam: 'attachment' };
+const LIMIT_HELP = { spam: 'How many texts are allowed', mentions: 'How many mentions are allowed', longtext: 'Total words allowed in one text', emojispam: 'How many emojis are allowed', attachmentspam: 'How many attachments are allowed' };
 
 function addRule(command, commandName, name) {
   const spec = AUTOMOD_RULES[name];

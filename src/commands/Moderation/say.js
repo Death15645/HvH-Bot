@@ -7,6 +7,7 @@ import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { isCommandAccessAllowed } from '../../services/commandRoleAccess.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 import { isImage, attachEmbedImages, findDiscordInvite, buildInvitePreview } from '../../utils/messageImages.js';
+import { isBotOwner } from '../../config/bot.js';
 
 const channelTypes = [ChannelType.GuildText, ChannelType.GuildAnnouncement];
 export default {
@@ -44,7 +45,10 @@ export default {
     const required = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages];
     if (!memberPerms?.has(required) || !memberPerms.has(PermissionFlagsBits.ManageMessages))
       return fail(ErrorTypes.PERMISSION, 'You need View Channel, Send Messages and Manage Messages in the destination.');
-    const ping = format === 'normal' && /@(everyone|here)\b/.test(message || '');
+    // Only the bot owner can make the bot ping. Everyone else sends pings as plain text.
+    const owner = isBotOwner(interaction.user.id);
+    const canPing = owner && format === 'normal';
+    const ping = canPing && /@(everyone|here)\b|<@&\d+>/.test(message || '');
     if (ping && (!memberPerms.has(PermissionFlagsBits.MentionEveryone) || !botPerms?.has(PermissionFlagsBits.MentionEveryone)))
       return fail(ErrorTypes.PERMISSION, 'You and the bot need Mention @everyone, @here, and All Roles in that channel.');
     const inviteCode = findDiscordInvite(message);
@@ -66,7 +70,7 @@ export default {
           .setURL('https://discord.gg/' + inviteCode)
       )];
     }
-    const sent = await channel.send({ ...payload, allowedMentions: { parse: ping ? ['everyone'] : [] } });
+    const sent = await channel.send({ ...payload, allowedMentions: { parse: canPing ? ['everyone', 'users', 'roles'] : [] } });
     void checkAutoHide({ guild: interaction.guild, author: interaction.user, mentions: sent.mentions }, client)
       .catch(error => logger.error('AutoHide check for /say failed', error));
     await logEvent({ client, guild: interaction.guild, event: {

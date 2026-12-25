@@ -20,6 +20,18 @@ import { PRIORITY_MAP } from '../utils/helpers.js';
 const TICKET_DELETE_DELAY_MS = 3000;
 const TICKET_DELETE_DELAY_SECONDS = Math.floor(TICKET_DELETE_DELAY_MS / 1000);
 const TICKET_SERVICE = 'ticketService';
+const CLOSED_SUFFIX = '-c';
+
+// Closed tickets end with -c, within Discord's 100 character channel name limit.
+function closedChannelName(name) {
+  if (name.endsWith(CLOSED_SUFFIX)) return name;
+  const base = name.length > 100 - CLOSED_SUFFIX.length ? name.slice(0, 100 - CLOSED_SUFFIX.length) : name;
+  return base + CLOSED_SUFFIX;
+}
+
+function openChannelName(name) {
+  return name.endsWith(CLOSED_SUFFIX) ? name.slice(0, -CLOSED_SUFFIX.length) : name;
+}
 
 function ticketUserError(message, userMessage, type = ErrorTypes.VALIDATION, context = {}) {
   throw createError(message, type, userMessage, { service: TICKET_SERVICE, ...context });
@@ -223,6 +235,13 @@ export async function closeTicket(channel, closer, reason = 'No reason provided'
     ticketData.closeReason = reason;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
+
+    try {
+      const closedName = closedChannelName(channel.name);
+      if (closedName !== channel.name) await channel.setName(closedName, 'Ticket closed');
+    } catch (nameError) {
+      logger.warn(`Could not rename closed ticket ${channel.id}: ${nameError.message}`);
+    }
 
     if (closedCategoryId && channel.parentId !== closedCategoryId) {
       const closedCategory = channel.guild.channels.cache.get(closedCategoryId)
@@ -490,6 +509,13 @@ export async function reopenTicket(channel, reopener) {
     ticketData.closeReason = null;
     
     await saveTicketData(channel.guild.id, channel.id, ticketData);
+
+    try {
+      const openName = openChannelName(channel.name);
+      if (openName !== channel.name) await channel.setName(openName, 'Ticket reopened');
+    } catch (nameError) {
+      logger.warn(`Could not rename reopened ticket ${channel.id}: ${nameError.message}`);
+    }
 
     if (openCategoryId && channel.parentId !== openCategoryId) {
       const openCategory = channel.guild.channels.cache.get(openCategoryId)

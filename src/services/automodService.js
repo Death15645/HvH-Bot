@@ -9,7 +9,8 @@ export const AUTOMOD_RULES = {
   mentions: { label: 'mention', unit: 'mentions', threshold: 5, windowSeconds: 10 },
   longtext: { label: 'long text', unit: 'words', threshold: 300 },
   bannedwords: { label: 'bannedwords', native: true },
-  emojispam: { label: 'emoji spam', unit: 'emojis', threshold: 10, windowSeconds: 10 }
+  emojispam: { label: 'emoji spam', unit: 'emojis', threshold: 10, windowSeconds: 10 },
+  attachmentspam: { label: 'attachment spam', unit: 'attachments', threshold: 5, windowSeconds: 10 }
 };
 export const AUTOMOD_MODES = ['delete', 'block'];
 export const AUTOMOD_PUNISHMENTS = ['none', 'mute', 'kick', 'ban'];
@@ -195,8 +196,9 @@ export async function processAutomodMessage(message, client, { edited = false } 
     const now = Date.now();
     const key = `${message.guild.id}:${message.author.id}`;
     const recent = (history.get(key) || []).filter(entry => now - entry.at < 60_000);
+    const messageAttachments = message.attachments?.size || 0;
     if (!edited) {
-      recent.push({ at: now, content, message });
+      recent.push({ at: now, content, message, attachments: messageAttachments });
       history.set(key, recent.slice(-100));
       if (history.size > 5_000) history.delete(history.keys().next().value);
     }
@@ -210,11 +212,14 @@ export async function processAutomodMessage(message, client, { edited = false } 
       if (name === 'bannedwords' && !hasBannedWord(content, config.words)) continue;
       if (name === 'longtext' && countIn(name, content) <= rule.threshold) continue;
       if (spec.windowSeconds) {
-        const own = countIn(name, content);
+        const entryCount = entry => name === 'attachmentspam'
+          ? (entry.attachments || 0)
+          : countIn(name, entry.content);
+        const own = name === 'attachmentspam' ? messageAttachments : countIn(name, content);
         if (edited || !own) continue;
-        burst = recent.filter(entry => now - entry.at <= rule.windowSeconds * 1000 && countIn(name, entry.content) > 0);
+        burst = recent.filter(entry => now - entry.at <= rule.windowSeconds * 1000 && entryCount(entry) > 0);
         // The limit is what is allowed: going over it triggers the rule.
-        if (burst.reduce((sum, entry) => sum + countIn(name, entry.content), 0) <= rule.threshold) continue;
+        if (burst.reduce((sum, entry) => sum + entryCount(entry), 0) <= rule.threshold) continue;
       }
       let deleted = await remove(message);
       // "block" on a time-based rule also removes the earlier messages of the burst.
