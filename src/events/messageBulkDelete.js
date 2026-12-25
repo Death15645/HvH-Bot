@@ -33,8 +33,22 @@ export default {
         const attachments = message.attachments?.size
           ? message.attachments.size
           : (cached?.attachments?.length || 0);
+        const stickers = message.stickers?.size
+          ? message.stickers.size
+          : (cached?.stickers?.length || 0);
+        const embeds = message.embeds?.length
+          ? message.embeds.length
+          : (cached?.embeds?.length || 0);
+        const forwards = message.messageSnapshots?.size
+          ? message.messageSnapshots.size
+          : (cached?.forwardSnapshots?.length || 0);
         const snippet = content ? truncate(content.replace(/\n/g, ' '), 120) : '*(no text)*';
-        const fileNote = attachments > 0 ? ` (${attachments} file(s))` : '';
+        const notes = [];
+        if (attachments > 0) notes.push(`${attachments} file(s)`);
+        if (stickers > 0) notes.push(`${stickers} sticker(s)`);
+        if (embeds > 0) notes.push(`${embeds} embed(s)/GIF(s)`);
+        if (forwards > 0) notes.push(`${forwards} forwarded message(s)`);
+        const fileNote = notes.length > 0 ? ` (${notes.join(', ')})` : '';
         lines.push(`**Message** \`${message.id}\` by ${author}: ${snippet}${fileNote}`);
       }
 

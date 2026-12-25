@@ -3,7 +3,19 @@ import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { logger } from '../utils/logger.js';
 import { getReactionRoleMessage, deleteReactionRoleMessage } from '../services/reactionRoleService.js';
 import { formatLogLine } from '../utils/logging/logEmbeds.js';
-import { buildAttachmentLogFiles } from '../utils/logging/attachmentLogs.js';
+import { buildAttachmentLogFiles, normalizeAttachments } from '../utils/logging/attachmentLogs.js';
+import {
+  normalizeEmbeds,
+  embedLines,
+  normalizeStickers,
+  stickerLines,
+  normalizeForwardSnapshots,
+  forwardLines,
+  customEmojiList,
+  emojiLines,
+  collectMediaForCopy,
+  dedupeMedia,
+} from '../utils/logging/mediaLogs.js';
 import { truncate, userLabel } from '../utils/logging/detailHelpers.js';
 import { getCachedMessageForLogs, deleteCachedMessageForLogs } from '../services/messageLogCache.js';
 
@@ -54,15 +66,28 @@ export default {
       const content = message.partial
         ? (cached?.content ?? message.content ?? '')
         : (message.content ?? cached?.content ?? '');
+
       const hasLiveAttachments = Boolean(message.attachments && message.attachments.size > 0);
-      const attachments = hasLiveAttachments ? message.attachments : (cached?.attachments || []);
-      const liveStickers = message.stickers && message.stickers.size > 0
-        ? [...message.stickers.values()]
-        : (cached?.stickers || []);
-      const stickerLines = liveStickers.map((sticker) => {
-        const url = sticker.url ? ` — ${sticker.url}` : '';
-        return `**Sticker:** ${sticker.name || sticker.id}${url}`;
-      });
+      const attachments = normalizeAttachments(
+        hasLiveAttachments ? message.attachments : (cached?.attachments || []),
+      );
+
+      const hasLiveStickers = Boolean(message.stickers && message.stickers.size > 0);
+      const stickers = normalizeStickers(
+        hasLiveStickers ? message.stickers : (cached?.stickers || []),
+      );
+
+      const hasLiveEmbeds = Boolean(message.embeds && message.embeds.length > 0);
+      const embeds = normalizeEmbeds(
+        hasLiveEmbeds ? message.embeds : (cached?.embeds || []),
+      );
+
+      const hasLiveSnapshots = Boolean(message.messageSnapshots && message.messageSnapshots.size > 0);
+      const forwardSnapshots = normalizeForwardSnapshots(
+        hasLiveSnapshots ? message.messageSnapshots : (cached?.forwardSnapshots || []),
+      );
+
+      const emojis = customEmojiList(content);
 
       const author = message.author
         || (cached?.authorId
@@ -78,16 +103,36 @@ export default {
         formatLogLine('Message created', `<t:${Math.floor(createdTimestamp / 1000)}:R>`),
       ];
 
-      const { files, lines: attachmentLines, imageRef, count } = await buildAttachmentLogFiles(attachments);
+      const copyList = dedupeMedia([
+        ...attachments,
+        ...collectMediaForCopy({ embeds, forwardSnapshots, content }),
+      ]);
 
-      const attachmentTotal = count;
-      if (attachmentTotal > 0) {
-        metaLines.push(formatLogLine('Attachments', String(attachmentTotal)));
+      const { files, lines: copyLines, imageRef } = await buildAttachmentLogFiles(copyList);
+
+      if (attachments.length > 0) {
+        metaLines.push(formatLogLine('Attachments', String(attachments.length)));
       }
-      metaLines.push(...attachmentLines, ...stickerLines);
+      if (copyLines.length > 0) {
+        metaLines.push(...copyLines);
+      }
+      if (stickers.length > 0) {
+        metaLines.push(formatLogLine('Stickers', String(stickers.length)), ...stickerLines(stickers));
+      }
+      if (emojis.length > 0) {
+        metaLines.push(formatLogLine('Emojis', String(emojis.length)), ...emojiLines(content));
+      }
+      if (embeds.length > 0) {
+        metaLines.push(formatLogLine('Embeds / GIFs', String(embeds.length)), ...embedLines(embeds));
+      }
+      if (forwardSnapshots.length > 0) {
+        metaLines.push(formatLogLine('Forwarded messages', String(forwardSnapshots.length)), ...forwardLines(forwardSnapshots));
+      }
 
       const safeContent = content ? truncate(content, MAX_LOGGED_MESSAGE_CONTENT_LENGTH) : '';
-      const body = safeContent || (attachmentTotal > 0 ? '*(no text)*' : '*(empty message)*');
+      const hasMedia = copyList.length > 0 || stickers.length > 0 || embeds.length > 0
+        || forwardSnapshots.length > 0 || emojis.length > 0;
+      const body = safeContent || (hasMedia ? '*(no text)*' : '*(empty message)*');
 
       await logEvent({
         client: message.client,

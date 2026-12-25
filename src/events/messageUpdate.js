@@ -4,7 +4,21 @@ import { processAutomodMessage } from '../services/automodService.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
 import { logger } from '../utils/logger.js';
 import { formatLogLine } from '../utils/logging/logEmbeds.js';
-import { normalizeAttachments, buildAttachmentLogFiles, attachmentSummaryLines } from '../utils/logging/attachmentLogs.js';
+import {
+  normalizeAttachments,
+  buildAttachmentLogFiles,
+  attachmentSummaryLines,
+} from '../utils/logging/attachmentLogs.js';
+import {
+  normalizeEmbeds,
+  embedSignature,
+  embedLines,
+  normalizeStickers,
+  stickerSignature,
+  stickerLines,
+  collectMediaForCopy,
+  dedupeMedia,
+} from '../utils/logging/mediaLogs.js';
 import { truncate, userLabel } from '../utils/logging/detailHelpers.js';
 import {
   getCachedMessageForLogs,
@@ -21,6 +35,10 @@ function attachmentSignature(attachments) {
 
 function sameAttachment(att, other) {
   return att.id === other.id || (att.name === other.name && att.size === other.size && att.url === other.url);
+}
+
+function sameSticker(a, b) {
+  return a.id === b.id || (a.name === b.name && a.url === b.url);
 }
 
 export default {
@@ -52,6 +70,22 @@ export default {
       const newAttachmentSignature = attachmentSignature(newAttachments);
       const attachmentsChanged = oldAttachmentSignature !== newAttachmentSignature;
 
+      const oldStickers = normalizeStickers(
+        oldMessage.partial || !oldMessage.stickers
+          ? (cached?.stickers || [])
+          : oldMessage.stickers,
+      );
+      const newStickers = normalizeStickers(newMessage.stickers);
+      const stickersChanged = stickerSignature(oldStickers) !== stickerSignature(newStickers);
+
+      const oldEmbeds = normalizeEmbeds(
+        oldMessage.partial || !oldMessage.embeds
+          ? (cached?.embeds || [])
+          : oldMessage.embeds,
+      );
+      const newEmbeds = normalizeEmbeds(newMessage.embeds);
+      const embedsChanged = embedSignature(oldEmbeds) !== embedSignature(newEmbeds);
+
       const pollFinalized = Boolean(
         newMessage.poll?.resultsFinalized
         && !oldMessage.poll?.resultsFinalized,
@@ -62,7 +96,7 @@ export default {
           .catch(error => logger.debug('Poll end log failed: ' + error.message));
       }
 
-      if (!contentChanged && !attachmentsChanged && !pollFinalized) {
+      if (!contentChanged && !attachmentsChanged && !stickersChanged && !embedsChanged && !pollFinalized) {
         if (!oldMessage.partial && oldMessage.content === newMessage.content) {
           // Keep the cache fresh for embed or pin changes.
           cacheMessageForLogs(newMessage);
@@ -74,7 +108,7 @@ export default {
         void processAutomodMessage(newMessage, newMessage.client, { edited: true });
       }
 
-      if (!contentChanged && !attachmentsChanged) {
+      if (!contentChanged && !attachmentsChanged && !stickersChanged && !embedsChanged) {
         cacheMessageForLogs(newMessage);
         return;
       }
@@ -102,7 +136,38 @@ export default {
         metaLines.push(`**Added files:** ${addedAttachments.length}`);
       }
 
-      const { files, lines: addedFileLines, imageRef } = await buildAttachmentLogFiles(addedAttachments);
+      const removedStickers = oldStickers.filter((sticker) => !newStickers.some((other) => sameSticker(sticker, other)));
+      const addedStickers = newStickers.filter((sticker) => !oldStickers.some((other) => sameSticker(sticker, other)));
+
+      if (removedStickers.length > 0) {
+        metaLines.push(`**Removed stickers:** ${removedStickers.length}`);
+        removedStickers.forEach((sticker) => {
+          metaLines.push(`**Removed sticker:** ${sticker.name}${sticker.url ? ` — ${sticker.url}` : ''}`);
+        });
+      }
+      if (addedStickers.length > 0) {
+        metaLines.push(`**Added stickers:** ${addedStickers.length}`, ...stickerLines(addedStickers));
+      }
+
+      const removedEmbeds = oldEmbeds.filter((embed) => !newEmbeds.some((other) => embedSignature([other]) === embedSignature([embed])));
+      const addedEmbeds = newEmbeds.filter((embed) => !oldEmbeds.some((other) => embedSignature([other]) === embedSignature([embed])));
+
+      if (removedEmbeds.length > 0) {
+        metaLines.push(`**Removed GIFs / embeds:** ${removedEmbeds.length}`, ...embedLines(removedEmbeds, { label: 'Removed ' }));
+      }
+      if (addedEmbeds.length > 0) {
+        metaLines.push(`**Added GIFs / embeds:** ${addedEmbeds.length}`, ...embedLines(addedEmbeds, { label: 'Added ' }));
+      }
+
+      const copyList = dedupeMedia([
+        ...addedAttachments,
+        ...collectMediaForCopy({
+          embeds: addedEmbeds,
+          content: contentChanged ? newContent : '',
+        }),
+      ]);
+
+      const { files, lines: addedFileLines, imageRef } = await buildAttachmentLogFiles(copyList);
       metaLines.push(...addedFileLines);
 
       if (addedAttachments.length === 0 && attachmentsChanged && newAttachments.length > 0) {
@@ -122,13 +187,15 @@ export default {
         );
       }
 
+      const mediaOnly = !contentChanged && (attachmentsChanged || stickersChanged || embedsChanged);
+
       await logEvent({
         client: newMessage.client,
         guildId: newMessage.guild.id,
         eventType: EVENT_TYPES.MESSAGE_EDIT,
         attachments: files,
         data: {
-          title: attachmentsChanged && !contentChanged ? 'Message file edited' : 'Message edited',
+          title: mediaOnly ? 'Message media edited' : 'Message edited',
           lines: metaLines,
           quoted: true,
           fields,

@@ -1,6 +1,8 @@
 // messageLogCache.js — keeps short message snapshots so deleted or edited
 // messages still have their text and files when the log is sent.
 
+import { normalizeEmbeds, normalizeForwardSnapshots } from '../utils/logging/mediaLogs.js';
+
 const MAX_ENTRIES = 5000;
 const TTL_MS = 30 * 60 * 1000;
 const cache = new Map();
@@ -33,6 +35,10 @@ export function snapshotMessage(message) {
         name: sticker.name,
         url: sticker.url,
       }))
+      : [],
+    embeds: normalizeEmbeds(message.embeds),
+    forwardSnapshots: message.messageSnapshots && message.messageSnapshots.size > 0
+      ? normalizeForwardSnapshots(message.messageSnapshots)
       : [],
   };
 }
