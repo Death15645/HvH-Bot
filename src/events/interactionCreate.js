@@ -51,6 +51,8 @@ function withTraceContext(context = {}, traceContext = {}) {
 export default {
   name: Events.InteractionCreate,
   async execute(interaction, client) {
+    // Confirm buttons are answered by the code that posted them.
+    if (interaction.isButton?.() && /^(owner_|ai_command_)/.test(interaction.customId)) return;
     if (interaction.guildId && interaction.member) {
       const roleConfig = await getGuildConfig(client, interaction.guildId);
       if (isCommandRoleBlocked(roleConfig, interaction.member, interaction.guildId) &&

@@ -97,7 +97,7 @@ export class ResponseCoordinator {
       return null;
     }
 
-    const sentMessage = await this.message.channel.send(prefixPayload(payload));
+    const sentMessage = await (this.message.replyChannel || this.message.channel).send(prefixPayload(payload));
     this.setReplyMessage(sentMessage);
     return sentMessage;
   }
@@ -118,7 +118,7 @@ export class ResponseCoordinator {
     }
 
     if (this.message?.channel) {
-      const sentMessage = await this.message.channel.send(prefixPayload(payload));
+      const sentMessage = await (this.message.replyChannel || this.message.channel).send(prefixPayload(payload));
       this.setReplyMessage(sentMessage);
       this.interaction.replied = true;
       return sentMessage;
@@ -134,7 +134,7 @@ export class ResponseCoordinator {
 
     if (this.interaction.replied) {
       if (this.message?.channel) {
-        return this.message.channel.send(prefixPayload(payload));
+        return (this.message.replyChannel || this.message.channel).send(prefixPayload(payload));
       }
       await this.interaction.followUp(payload);
       return null;
@@ -160,7 +160,7 @@ export class ResponseCoordinator {
       } catch (error) {
         logger.debug(`ResponseCoordinator edit failed: ${error.message}`);
         if (this.message?.channel) {
-          const sentMessage = await this.message.channel.send(prefixPayload(payload));
+          const sentMessage = await (this.message.replyChannel || this.message.channel).send(prefixPayload(payload));
           this.setReplyMessage(sentMessage);
           return sentMessage;
         }
@@ -182,7 +182,7 @@ export class ResponseCoordinator {
 
   async followUp(payload) {
     if (this.message?.channel) {
-      return this.message.channel.send(prefixPayload(payload));
+      return (this.message.replyChannel || this.message.channel).send(prefixPayload(payload));
     }
 
     return this.interaction.followUp(payload);

@@ -13,6 +13,7 @@ import { enforceAbuseProtection, formatCooldownDuration } from '../utils/abusePr
 import { createEmbed } from '../utils/embeds.js';
 import { isCommandEnabled } from '../services/commandAccessService.js';
 import { processAutomodMessage } from '../services/automodService.js';
+import { handleOwnerDm } from '../services/ownerDm.js';
 import { handleAiChatMessage } from '../services/aiChatMessages.js';
 import { handleAutoReactor } from '../services/autoReactorService.js';
 import { logEvent, EVENT_TYPES } from '../services/loggingService.js';
@@ -24,7 +25,8 @@ export default {
   name: Events.MessageCreate,
   async execute(message, client) {
     try {
-      if (message.author.bot || !message.guild) return;
+      if (message.author.bot) return;
+      if (!message.guild) return await handleOwnerDm(message, client); // ignores everyone but the developer
 
       cacheMessageForLogs(message);
       if (message.poll) {
@@ -41,7 +43,10 @@ export default {
       void handleAutoReactor(message, client).catch(error => logger.debug('Auto reactor failed: ' + error.message));
 
       if (await handleAiChatMessage(message, client, roleConfig)) return;
-      if (isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) return;
+      // Command role blocks do not apply to the AI command: AI access is set with /airoles.
+      const typed = parsePrefixCommand(message.content, roleConfig?.prefix || getCommandPrefix());
+      if (resolveCommandAlias(typed?.commandName || '') !== 'ask' &&
+          isCommandRoleBlocked(roleConfig, message.member, message.guild.id)) return;
       await handlePrefixCommand(message, client, roleConfig);
 
     } catch (error) {

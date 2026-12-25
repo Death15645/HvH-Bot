@@ -2,7 +2,6 @@ import { SlashCommandBuilder } from 'discord.js';
 import { AiRequestError, splitAnswer } from '../../services/aiAnswers.js';
 import { runAgent } from '../../services/aiAgent.js';
 import { AI_ROLE_DENIED, canUseAi } from '../../services/aiRoleAccess.js';
-import { isCommandRoleBlocked } from '../../services/commandRoleBlock.js';
 import { getCommandPrefix } from '../../config/bot.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
@@ -23,10 +22,6 @@ export default {
     if (!canUseAi(interaction.member, guildConfig, interaction.guildId)) {
       interaction._commandFailed = true;
       return InteractionHelper.safeEditReply(interaction, { content: AI_ROLE_DENIED, allowedMentions: { parse: [] } });
-    }
-    if (isCommandRoleBlocked(guildConfig, interaction.member, interaction.guildId)) {
-      interaction._commandFailed = true;
-      return InteractionHelper.safeEditReply(interaction, { content: '🔒 Your roles are restricted from using commands.' });
     }
     try {
       const result = await runAgent({

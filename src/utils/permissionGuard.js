@@ -156,7 +156,8 @@ export async function enforceDefaultCommandPermissions(interaction, command, con
 
   const commandName = command?.data?.name ?? interaction.commandName ?? 'command';
   // Command Access rules set by the server owner: allow bypasses default permission checks, deny always blocks.
-  const override = getCommandAccessOverride(
+  // The AI command is excluded: who may use AI is decided only by /airoles.
+  const override = commandName === 'ask' ? null : getCommandAccessOverride(
     context.guildConfig ?? null,
     interaction.member,
     interaction.guildId ?? interaction.guild?.id,
