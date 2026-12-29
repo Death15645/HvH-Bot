@@ -3,6 +3,7 @@
 import { PermissionFlagsBits } from 'discord.js';
 import { getGuildConfig } from '../../services/config/guildConfig.js';
 import { getTicketData } from '../database.js';
+import { isBotOwner } from '../../config/bot.js';
 
 export async function getTicketPermissionContext({ client, interaction }) {
   const guildId = interaction.guildId;
@@ -13,9 +14,10 @@ export async function getTicketPermissionContext({ client, interaction }) {
     getTicketData(guildId, channelId)
   ]);
 
-  const hasManageChannels = interaction.member.permissions.has(PermissionFlagsBits.ManageChannels);
+  const isOwner = isBotOwner(interaction.user?.id || interaction.member?.id);
+  const hasManageChannels = isOwner || Boolean(interaction.member?.permissions?.has(PermissionFlagsBits.ManageChannels));
   const staffRoleId = config.ticketStaffRoleId || null;
-  const hasTicketStaffRole = Boolean(staffRoleId && interaction.member.roles?.cache?.has(staffRoleId));
+  const hasTicketStaffRole = isOwner || Boolean(staffRoleId && interaction.member?.roles?.cache?.has(staffRoleId));
   const isTicketCreator = Boolean(
     ticketData?.userId && String(ticketData.userId) === String(interaction.user.id),
   );

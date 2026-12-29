@@ -9,15 +9,23 @@ import { replyUserError, ErrorTypes } from '../../utils/errorHandler.js';
 export { splitAnswer };
 
 export default {
-  data: new SlashCommandBuilder().setName('ask').setDescription('Ask AI a question in this channel')
-    .addStringOption(o => o.setName('question').setDescription('Question sent to OpenAI')
-      .setRequired(true).setMaxLength(3000))
+  data: new SlashCommandBuilder().setName('ask').setDescription('Ask AI a question, or attach an image or file to analyze')
+    .addStringOption(o => o.setName('question').setDescription('Question for the AI (optional when you attach a file)')
+      .setRequired(false).setMaxLength(3000))
+    .addAttachmentOption(o => o.setName('file').setDescription('Image or file for the AI to read').setRequired(false))
     .setDMPermission(false),
   category: 'utility',
   async execute(interaction, guildConfig, client) {
-    const question = interaction.options.getString('question', true);
+    const question = interaction.options.getString('question') || '';
+    const optionFile = interaction.options.getAttachment?.('file') || null;
+    const sourceMessage = interaction._responseCoordinator?.message || null;
+    const attachments = [optionFile, ...(sourceMessage?.attachments?.values?.() || [])].filter(Boolean);
     const prefix = guildConfig?.prefix || getCommandPrefix();
     if (!await InteractionHelper.safeDefer(interaction)) return;
+    if (!question.trim() && !attachments.length) {
+      interaction._commandFailed = true;
+      return InteractionHelper.safeEditReply(interaction, { content: 'Give me a question, or attach an image or file to read.' });
+    }
     if (!interaction.guild) return replyUserError(interaction, { type: ErrorTypes.PERMISSION, message: 'Use this command in a server.' });
     if (!canUseAi(interaction.member, guildConfig, interaction.guildId)) {
       interaction._commandFailed = true;
@@ -26,7 +34,7 @@ export default {
     try {
       const result = await runAgent({
         client, guild: interaction.guild, member: interaction.member, channel: interaction.channel,
-        source: interaction._responseCoordinator?.message, question, prefix
+        source: sourceMessage, question, prefix, attachments
       });
       if (interaction._isPrefixCommand) interaction._aiReactionText = result.text;
       const chunks = splitAnswer(result.text);

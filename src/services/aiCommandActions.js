@@ -95,6 +95,8 @@ export function installOptions(interaction, resolved, path) {
 }
 
 export function mayRun(command, member, guild, config, client, path) {
+  const memberId = member?.id || member?.user?.id;
+  if (memberId && isBotOwner(memberId)) return true;
   if (!canViewCommandInfo(member, guild) || isCommandRoleBlocked(config, member, guild.id)) return false;
   if (!isCommandCategoryEnabled(command.category) || (isMaintenanceMode() && !isBotOwner(member.id))) return false;
   const name = command.data.name;

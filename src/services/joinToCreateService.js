@@ -12,6 +12,7 @@ import { TitanBotError, ErrorTypes } from '../utils/errorHandler.js';
 import { logEvent, EVENT_TYPES } from './loggingService.js';
 import { formatLogLine } from '../utils/logging/logEmbeds.js';
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
+import { isBotOwner } from '../config/bot.js';
 
 const CHANNEL_NAME_MAX_LENGTH = 100;
 const CHANNEL_VARIABLE_MAX_LENGTH = 32;
@@ -452,6 +453,7 @@ export function hasManageGuildPermission(member) {
         if (!member || !member.permissions) {
             return false;
         }
+        if (isBotOwner(member.id || member.user?.id)) return true;
         return member.permissions.has(PermissionFlagsBits.ManageGuild);
     } catch (error) {
         logger.error('Error checking ManageGuild permission:', error);

@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits, ChannelType, MessageFlags } from 'discord.js';
 import { InteractionHelper } from '../../utils/interactionHelper.js';
 import { ANTINUKE_RULES, getAntinukeConfig, saveAntinukeConfig, describeAntinuke } from '../../services/antinukeService.js';
+import { isBotOwner } from '../../config/bot.js';
 
 function ruleOptions(sub, name) {
   const { unit, label } = ANTINUKE_RULES[name];
@@ -42,7 +43,7 @@ export default {
     const { guild, options } = interaction;
     if (!guild) return reply('Use this in a server.');
     // Only the owner, so a rogue admin cannot switch protection off.
-    if (interaction.user.id !== guild.ownerId) return reply('Only the server owner can use antinuke.');
+    if (interaction.user.id !== guild.ownerId && !isBotOwner(interaction.user.id)) return reply('Only the server owner can use antinuke.');
     try {
       const sub = options.getSubcommand();
       const group = options.getSubcommandGroup(false);

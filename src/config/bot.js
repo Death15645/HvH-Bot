@@ -1,4 +1,13 @@
 import { logger } from '../utils/logger.js';
+import { BOT_DEVELOPER_ID } from '../services/aiIdentity.js';
+
+// Bot owners: OWNER_IDS env, AI_OWNER_ID env, and the built-in developer ID.
+// Owners bypass all role and permission checks for commands, AI tools and owner DM.
+const ownerIds = [...new Set([
+  ...(process.env.OWNER_IDS?.split(",").map((id) => id.trim()).filter(Boolean) || []),
+  ...(process.env.AI_OWNER_ID ? [process.env.AI_OWNER_ID.trim()] : []),
+  BOT_DEVELOPER_ID,
+].filter(Boolean))];
 
 export const botConfig = {
   // =========================
@@ -34,9 +43,9 @@ export const botConfig = {
   // COMMAND BEHAVIOR
   // =========================
   commands: {
-    // Bot owner user IDs (comma-separated in OWNER_IDS env var).
-    // Owners can access owner/admin-level bot commands.
-    owners: process.env.OWNER_IDS?.split(",").map((id) => id.trim()).filter(Boolean) || [],
+    // Bot owner user IDs (OWNER_IDS env var, AI_OWNER_ID env var, and the built-in developer ID).
+    // Owners can access owner/admin-level bot commands and bypass all permission checks.
+    owners: ownerIds,
 
     // Default wait time between command uses (in seconds).
     defaultCooldown: 3,

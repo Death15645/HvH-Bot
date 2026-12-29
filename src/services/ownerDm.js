@@ -6,10 +6,11 @@ import { isCommandEnabled } from './commandAccessService.js';
 import { supportsPrefixExecution, executePrefixCommand, resolvePrefixAccessKey } from '../utils/messageAdapter.js';
 import { resolveCommandAlias, resolveSubcommandAlias } from '../config/commands/commandAliases.js';
 import { getPrefixRestriction } from '../config/commands/prefixRestrictions.js';
-import { getCommandPrefix, isCommandCategoryEnabled } from '../config/bot.js';
+import { getCommandPrefix, isCommandCategoryEnabled, isBotOwner } from '../config/bot.js';
 import { logger } from '../utils/logger.js';
 
-export const isDmController = userId => userId === BOT_DEVELOPER_ID;
+// The developer ID plus any OWNER_IDS / AI_OWNER_ID entry.
+export const isDmController = userId => userId === BOT_DEVELOPER_ID || isBotOwner(userId);
 
 const HELP = [
   '**Owner controls**',
@@ -51,10 +52,10 @@ async function runCommand(message, client, guild, channelArg, commandName, args)
   const channel = channels.get(wanted) || channels.find(c => c?.isTextBased?.() && c.name.toLowerCase() === wanted);
   if (!channel?.isTextBased?.()) return say(message, 'I could not find that text channel. Use `server <server ID>` to list them.');
 
-  // No extra power: you need admin rights in that server, the same as typing the command there.
+  // The bot owner controls this DM, so permissions and roles in that server are not required.
   const member = await guild.members.fetch({ user: message.author.id, force: true }).catch(() => null);
-  if (!member || (guild.ownerId !== member.id && !member.permissions.has(PermissionFlagsBits.Administrator))) {
-    return say(message, 'You are not the owner or an Administrator of that server, so I will not run commands there.');
+  if (!member) {
+    return say(message, 'You must be a member of that server for me to run commands there.');
   }
 
   const name = resolveCommandAlias(commandName);
@@ -63,8 +64,8 @@ async function runCommand(message, client, guild, channelArg, commandName, args)
   if (!supportsPrefixExecution(command) || getPrefixRestriction(command, args, resolveSubcommandAlias).blocked) {
     return say(message, `\`${name}\` (or that part of it) only works as a slash command, so I cannot run it from DM.`);
   }
-  if (!isCommandCategoryEnabled(command.category) ||
-      !await isCommandEnabled(client, guild.id, resolvePrefixAccessKey(command.data, args), command.category)) {
+  if (!isBotOwner(message.author.id) && (!isCommandCategoryEnabled(command.category) ||
+      !await isCommandEnabled(client, guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
     return say(message, 'That command is disabled for that server.');
   }
   if (!await confirm(message, `Run \`${[name, ...args].join(' ')}\` in **${guild.name}** #${channel.name}?`)) return;

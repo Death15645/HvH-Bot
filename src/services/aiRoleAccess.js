@@ -1,9 +1,13 @@
 import { BOT_DEVELOPER_ID } from './aiIdentity.js';
+import { isBotOwner } from '../config/bot.js';
 
 export const AI_OWNER_ID = process.env.AI_OWNER_ID || BOT_DEVELOPER_ID;
 export const AI_ROLE_DENIED = '\u{1F512} AI features are available only to my owner and members with an authorized role.';
 
-export const isAiOwner = member => (member?.id || member?.user?.id) === AI_OWNER_ID;
+export const isAiOwner = member => {
+  const id = member?.id || member?.user?.id;
+  return Boolean(id) && (id === AI_OWNER_ID || isBotOwner(id));
+};
 
 // The owner, or anyone holding a role added with /airoles.
 export function canUseAi(member, config, guildId) {

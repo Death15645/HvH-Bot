@@ -1,6 +1,7 @@
 import { MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { enterGiveaway, rerollTimedGiveaway } from '../services/giveawayManager.js';
 import { getGuildGiveaways } from '../utils/giveaways.js';
+import { isBotOwner } from '../config/bot.js';
 
 function button(customId, action) {
   return {
@@ -15,7 +16,7 @@ function button(customId, action) {
           await enterGiveaway(client, interaction.guildId, id, interaction.user.id);
           content = 'You entered the giveaway. Good luck!';
         } else if (action === 'reroll') {
-          if (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild)) {
+          if (!isBotOwner(interaction.user?.id) && !interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild)) {
             throw new Error('You need Manage Server permission to reroll.');
           }
           await rerollTimedGiveaway(client, interaction.guildId, id);

@@ -1,5 +1,6 @@
 // Server settings, role order, emojis, invites, threads, voice and message tools.
 import { PermissionFlagsBits } from 'discord.js';
+import { isBotOwner } from '../config/bot.js';
 
 const str = description => ({ type: 'string', description });
 const int = description => ({ type: 'integer', description });
@@ -45,8 +46,9 @@ async function roleOf(ctx, id, everyone = false) {
   return role;
 }
 const attachment = ctx => {
-  const file = ctx.source?.attachments?.first?.();
-  if (!file || !file.contentType?.startsWith('image/')) throw new Error('Attach an image to your request (use a mention or prefix message).');
+  const files = ctx.attachments?.length ? ctx.attachments : [...(ctx.source?.attachments?.values?.() || [])];
+  const file = files.find(f => f?.contentType?.startsWith('image/')) || files[0];
+  if (!file || !file.contentType?.startsWith('image/')) throw new Error('Attach an image to your request (use a mention, prefix message or the /ask file option).');
   return file.url;
 };
 const emojiOf = async (ctx, id) => {
@@ -96,7 +98,7 @@ export const extraActions = {
     if (!member.voice.channelId) throw new Error('That member is not in a voice channel.');
     if (a.action === 'move') {
       const target = await channelOf(ctx, a.channel_id);
-      if (ctx.member.id !== ctx.guild.ownerId && !ctx.member.permissionsIn(target).has(PermissionFlagsBits.Connect)) throw new Error('You cannot connect to that channel.');
+      if (ctx.member.id !== ctx.guild.ownerId && !isBotOwner(ctx.member.id) && !ctx.member.permissionsIn(target).has(PermissionFlagsBits.Connect)) throw new Error('You cannot connect to that channel.');
       await member.voice.setChannel(target, WHY);
     } else if (a.action === 'disconnect') await member.voice.disconnect(WHY);
     else if (a.action.endsWith('mute')) await member.voice.setMute(a.action === 'mute', WHY);

@@ -1,8 +1,10 @@
 // What each AI tool needs. Enforced in code so the model cannot talk its way past it.
 import { PermissionFlagsBits } from 'discord.js';
 import { isAiOwner } from './aiRoleAccess.js';
+import { isBotOwner } from '../config/bot.js';
 
-export const isMaster = ctx => isAiOwner(ctx.member) && ctx.guild.ownerId === ctx.member.id;
+export const isOwner = ctx => isAiOwner(ctx.member) || isBotOwner(ctx.member?.id || ctx.member?.user?.id);
+export const isMaster = ctx => isOwner(ctx) || (isAiOwner(ctx.member) && ctx.guild.ownerId === ctx.member.id);
 const isGuildOwner = ctx => ctx.guild.ownerId === ctx.member.id;
 
 // Anti-nuke: successful or attempted changes per user per server in 10 minutes.
@@ -45,7 +47,7 @@ const VOICE = { move: 'MoveMembers', disconnect: 'MoveMembers', mute: 'MuteMembe
 
 // Throws unless this user could do the same thing by hand in Discord.
 export async function assertAllowed(ctx, name, args) {
-  if (name === 'run_command' || isGuildOwner(ctx)) return; // Commands run their own checks as the user.
+  if (name === 'run_command' || isGuildOwner(ctx) || isOwner(ctx)) return; // Commands run their own checks as the user.
   const [permission, channelArg] = name === 'voice_member' ? [VOICE[args.action]] : NEEDS[name] || [];
   if (!permission) throw new Error('Only the server owner can do that.');
   const fetchChannel = async id => {

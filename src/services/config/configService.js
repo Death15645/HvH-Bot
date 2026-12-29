@@ -7,6 +7,7 @@ import { createError, ErrorTypes } from '../../utils/errorHandler.js';
 import { wrapServiceClassMethods } from '../../utils/serviceErrorBoundary.js';
 import { z } from 'zod';
 import { LogIgnoreSchema, LoggingConfigSchema } from '../../utils/schemas.js';
+import { isBotOwner } from '../../config/bot.js';
 
 const configChangeHistory = new Map();
 const CONFIG_HISTORY_LIMIT = 100;
@@ -608,6 +609,7 @@ class ConfigService {
     }
 
     static verifyPermission(member) {
+        if (isBotOwner(member?.id || member?.user?.id)) return true;
         return member.permissions.has([
             PermissionFlagsBits.Administrator,
             PermissionFlagsBits.ManageGuild

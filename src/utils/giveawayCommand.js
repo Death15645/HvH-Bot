@@ -1,6 +1,7 @@
 import { SlashCommandBuilder, PermissionFlagsBits, MessageFlags, ChannelType } from 'discord.js';
 import { InteractionHelper } from './interactionHelper.js';
 import { isCommandAccessAllowed } from '../services/commandRoleAccess.js';
+import { isBotOwner } from '../config/bot.js';
 import { getGuildGiveaways } from './giveaways.js';
 import {
   createTimedGiveaway, finishTimedGiveaway, rerollTimedGiveaway,
@@ -32,7 +33,8 @@ export function giveawayCommand(name) {
       await InteractionHelper.safeDefer(interaction, { flags: MessageFlags.Ephemeral });
       let content;
       try {
-        if (!interaction.inGuild() || (!interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) &&
+        if (!interaction.inGuild() || (!isBotOwner(interaction.user?.id) &&
+            !interaction.member?.permissions?.has(PermissionFlagsBits.ManageGuild) &&
             !isCommandAccessAllowed(config, interaction.member, interaction.guildId, interaction.commandName))) {
           throw new Error('You need Manage Server permission, or a role allowed with Command Access, to use giveaway commands.');
         }

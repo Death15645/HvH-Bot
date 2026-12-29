@@ -15,7 +15,7 @@ import {
     getApplicationRoles,
     saveApplicationRoles
 } from '../utils/database.js';
-import botConfig from '../config/bot.js';
+import botConfig, { isBotOwner } from '../config/bot.js';
 
 const applicationCooldowns = new Map();
 const APPLICATION_SUBMIT_COOLDOWN = (botConfig.applications?.applicationCooldown ?? 24) * 60 * 60 * 1000;
@@ -101,7 +101,7 @@ class ApplicationService {
     static async checkManagerPermission(client, guildId, member) {
         const settings = await getApplicationSettings(client, guildId);
         
-        const isManager = 
+        const isManager = isBotOwner(member?.id || member?.user?.id) ||
             member.permissions.has(PermissionFlagsBits.ManageGuild) ||
             (settings.managerRoles && 
              settings.managerRoles.some(roleId => member.roles.cache.has(roleId)));

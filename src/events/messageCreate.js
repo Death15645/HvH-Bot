@@ -120,7 +120,9 @@ async function handlePrefixCommand(message, client, roleConfig) {
       return; 
     }
 
-    if (isMaintenanceMode() && !isBotOwner(message.author.id)) {
+    const ownerUser = isBotOwner(message.author.id);
+
+    if (isMaintenanceMode() && !ownerUser) {
       await message.channel.send({
         embeds: [createEmbed({
           title: 'Maintenance Mode',
@@ -131,7 +133,7 @@ async function handlePrefixCommand(message, client, roleConfig) {
       return;
     }
 
-    if (!isCommandCategoryEnabled(command.category)) {
+    if (!ownerUser && !isCommandCategoryEnabled(command.category)) {
       await message.channel.send({
         embeds: [createEmbed({
           title: 'Feature Disabled',
@@ -155,7 +157,7 @@ async function handlePrefixCommand(message, client, roleConfig) {
       return;
     }
 
-    if (!(await isCommandEnabled(client, message.guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
+    if (!ownerUser && !(await isCommandEnabled(client, message.guild.id, resolvePrefixAccessKey(command.data, args), command.category))) {
       const embed = createEmbed({
         title: 'Command Disabled',
         description: 'This command has been disabled for this server.',

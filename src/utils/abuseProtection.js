@@ -2,6 +2,7 @@
 
 import { checkRateLimit, getRateLimitStatus, clearAllRateLimits } from './rateLimiter.js';
 import { logger } from './logger.js';
+import { isBotOwner } from '../config/bot.js';
 
 const DEFAULT_PROTECTION_POLICY = Object.freeze({
   maxAttempts: 2,
@@ -147,6 +148,10 @@ export function isRiskyCommand(command, commandName) {
 }
 
 export async function enforceAbuseProtection(interaction, command, commandName) {
+  const userId = interaction?.user?.id || interaction?.member?.id;
+  if (userId && isBotOwner(userId)) {
+    return { allowed: true, risky: false, remainingMs: 0, policy: null };
+  }
   if (!isRiskyCommand(command, commandName)) {
     return {
       allowed: true,

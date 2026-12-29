@@ -27,13 +27,14 @@ export async function handleAiChatMessage(message, client, guildConfig) {
       !await isCommandEnabled(client, message.guild.id, 'ask', command.category)) return false;
 
   const question = content.replaceAll('<@' + botId + '>', '').replaceAll('<@!' + botId + '>', '').trim();
+  const attachmentCount = message.attachments?.size || 0;
   const reply = (text, allowedMentions = { parse: [], repliedUser: false }) =>
     message.reply({ content: text, allowedMentions });
   if (!canUseAi(message.member, guildConfig, message.guild.id)) {
     await reply(AI_ROLE_DENIED);
     return true;
   }
-  if (!question) { await reply('Mention me with a question, or reply to one of my messages.'); return true; }
+  if (!question && !attachmentCount) { await reply('Mention me with a question, attach an image or file, or reply to one of my messages.'); return true; }
   let loading = await startCommandReaction(message);
   const stopLoading = async () => {
     const current = loading;

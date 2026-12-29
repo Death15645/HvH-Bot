@@ -19,6 +19,7 @@ import {
   getIgnoreList,
 } from '../services/loggingService.js';
 import { getGuildConfig } from '../services/config/guildConfig.js';
+import { isBotOwner } from '../config/bot.js';
 import { successEmbed } from '../utils/embeds.js';
 import { replyUserError, ErrorTypes, handleInteractionError } from '../utils/errorHandler.js';
 import { logger } from '../utils/logger.js';
@@ -54,7 +55,7 @@ export default {
 
   async execute(interaction) {
     try {
-      if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+      if (!isBotOwner(interaction.user?.id) && !interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
         return interaction.reply({
           content: '❌ You need **Manage Server** permissions to use this.',
           ephemeral: true,
@@ -378,7 +379,7 @@ async function showChannelModal(interaction, destination) {
 }
 
 export async function handleLoggingMenuSelect(interaction) {
-  if (!interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
+  if (!isBotOwner(interaction.user?.id) && !interaction.member.permissions.has(PermissionFlagsBits.ManageGuild)) {
     return interaction.reply({
       content: '❌ You need **Manage Server** permissions to use this.',
       ephemeral: true,

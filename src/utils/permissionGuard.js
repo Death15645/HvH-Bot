@@ -65,9 +65,18 @@ export function memberHasConfiguredModeratorRole(member, guildConfig) {
  * @param {bigint | bigint[] | null} [requiredPermissions]
  * @returns {boolean}
  */
+export function isOwnerMember(member) {
+  const id = member?.id || member?.user?.id;
+  return Boolean(id) && isBotOwner(id);
+}
+
 export function memberHasModerationCommandAccess(member, guildConfig, requiredPermissions = null) {
   if (!member) {
     return false;
+  }
+
+  if (isOwnerMember(member)) {
+    return true;
   }
 
   if (member.guild?.ownerId === member.id) {
@@ -100,6 +109,10 @@ export function memberMeetsCommandPermissions(member, permissionBitfield, option
 
   if (!member) {
     return false;
+  }
+
+  if (isOwnerMember(member)) {
+    return true;
   }
 
   const { guildConfig = null, commandCategory = null } = options;
@@ -218,11 +231,13 @@ export async function enforceDefaultCommandPermissions(interaction, command, con
 
 export function isAdmin(member) {
   if (!member) return false;
+  if (isOwnerMember(member)) return true;
   return member.permissions.has(PermissionFlagsBits.Administrator);
 }
 
 export function isModerator(member, guildConfig = null) {
   if (!member) return false;
+  if (isOwnerMember(member)) return true;
   if (memberHasConfiguredModeratorRole(member, guildConfig)) {
     return true;
   }
@@ -234,6 +249,7 @@ export function isModerator(member, guildConfig = null) {
 
 export function hasPermission(member, permissions) {
   if (!member) return false;
+  if (isOwnerMember(member)) return true;
   return member.permissions.has(permissions);
 }
 
@@ -251,7 +267,7 @@ export async function checkUserPermissions(
 ) {
   const member = interaction.member;
 
-  if (!member.permissions.has(requiredPermissions)) {
+  if (!isOwnerMember(member) && !member.permissions.has(requiredPermissions)) {
     await replyUserError(interaction, {
       type: ErrorTypes.PERMISSION,
       message: errorMessage,
@@ -348,6 +364,7 @@ export default {
   hasPermission,
   botHasPermission,
   getCommandDefaultPermissions,
+  isOwnerMember,
   memberHasConfiguredModeratorRole,
   memberHasModerationCommandAccess,
   memberMeetsCommandPermissions,
