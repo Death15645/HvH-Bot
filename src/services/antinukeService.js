@@ -1,6 +1,7 @@
 // Watches Discord's audit log and clears the roles of anyone who does too much, too fast.
 import { AuditLogEvent, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
+import { isBotOwner } from '../config/bot.js';
 
 export const ANTINUKE_RULES = {
   mute: { label: 'mute', unit: 'mutes', actions: [AuditLogEvent.MemberUpdate] },
@@ -146,7 +147,7 @@ export async function handleAuditEntry(entry, guild, client) {
   const spec = ANTINUKE_RULES[name];
   const who = `<@${userId}> (${userId})`;
   const target = entry.targetId ? ` · target ID ${entry.targetId}` : '';
-  if (userId === guild.ownerId || config.bypassUserIds.includes(userId)) {
+  if (userId === guild.ownerId || isBotOwner(userId) || config.bypassUserIds.includes(userId)) {
     return sendLog(guild, config, `ℹ️ **${spec.label}** by ${who}${target} · bypassed`);
   }
 

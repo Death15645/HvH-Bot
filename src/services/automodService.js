@@ -1,5 +1,6 @@
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
+import { isBotOwner } from '../config/bot.js';
 
 // limit: what the rule counts. window: counted over time. native: Discord can block it before it is posted.
 export const AUTOMOD_RULES = {
@@ -157,6 +158,7 @@ export function countIn(name, content) {
 }
 
 function isBypassed(member, channel, config) {
+  if (isBotOwner(member?.id || member?.user?.id)) return true;
   if (member?.permissions?.has(PermissionFlagsBits.Administrator)) return true;
   if (config.bypassChannelIds.includes(channel?.id) || config.bypassChannelIds.includes(channel?.parentId)) return true;
   return member?.roles?.cache?.some(role => config.bypassRoleIds.includes(role.id)) || false;

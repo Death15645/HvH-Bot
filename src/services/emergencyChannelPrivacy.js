@@ -1,5 +1,6 @@
 import { ChannelType, PermissionFlagsBits } from 'discord.js';
 import { logger } from '../utils/logger.js';
+import { isBotOwner } from '../config/bot.js';
 
 const VIEW = PermissionFlagsBits.ViewChannel;
 const locks = new Map();
@@ -255,7 +256,7 @@ export async function checkAutoHide(message, client, previous = null) {
   // Discord's mention_everyone flag covers both @everyone and @here.
   if (!message.mentions?.everyone || previous?.mentions?.everyone) return;
   const config = await getAutoHideConfig(client, message.guild.id);
-  if (!config.enabled || (config.bypassUserIds || []).includes(message.author.id)) return;
+  if (!config.enabled || isBotOwner(message.author.id) || (config.bypassUserIds || []).includes(message.author.id)) return;
   // Older configurations triggered immediately. New settings are per sender.
   const threshold = config.massPingThreshold ?? 1;
   const seconds = config.massPingSeconds ?? 10;
@@ -274,7 +275,7 @@ export async function checkAutoHide(message, client, previous = null) {
     // Recheck the setting under the same lock used by /unhide.
     await exclusive(message.guild.id, async () => {
       const fresh = await client.db.get(autoKey(message.guild.id));
-      if (!fresh?.enabled || (fresh.bypassUserIds || []).includes(message.author.id)) return;
+      if (!fresh?.enabled || isBotOwner(message.author.id) || (fresh.bypassUserIds || []).includes(message.author.id)) return;
       if (normalizeState(await client.db.get(stateKey(message.guild.id)), message.guild.id)) return;
       const result = await hideUnlocked(message.guild, client, 'AutoHide');
       await handleAutoHideIncident(message.guild, client, message.author.id, fresh, result);
