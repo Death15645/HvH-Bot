@@ -12,12 +12,12 @@ export function getIdentityAnswer(question, guild) {
   if (!identity) return null;
   const server = /\b(server|guild)\b/.test(text);
   const developer = '<@' + BOT_DEVELOPER_ID + '>';
-  let answer = '⚡ **Architect identified.**\nMy developer and bot owner is ' + developer + '. The mind behind this system. 🤖';
+  let answer = '⚡ **Who runs this place?**\nMy developer and bot owner is ' + developer + '. The boss behind the code. 😎';
   if (server) {
     const ownerId = guild?.ownerId;
     if (!ownerId) return { text: 'Ask me that inside a server.' };
     return {
-      text: '🌐 **Server owner profile.**\n<@' + ownerId + '> is the owner of this server' + (ownerId === BOT_DEVELOPER_ID ? ' and my developer' : '') + '. ⚡',
+      text: '🌐 **Server boss.**\n<@' + ownerId + '> owns this server' + (ownerId === BOT_DEVELOPER_ID ? ' and is my developer' : '') + '. ⚡',
       allowedMentions: { parse: [], users: [ownerId], repliedUser: false }
     };
   }
