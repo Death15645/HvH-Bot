@@ -27,7 +27,6 @@ export default {
         { label: 'Color', get: (role) => role.hexColor },
         { label: 'Hoisted', get: (role) => boolLabel(role.hoist) },
         { label: 'Mentionable', get: (role) => boolLabel(role.mentionable) },
-        { label: 'Position', get: (role) => String(role.position) },
       ]);
 
       lines.push(...permissionChanges(oldRole, newRole));

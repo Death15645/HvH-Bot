@@ -397,7 +397,7 @@ export async function runAgent({ client, guild, member, channel, source = null, 
   const pick = () => allowed.filter(t => wanted.has(t.name));
   let tools = pick();
   const instructions = AI_INSTRUCTIONS.replace('Explicit command actions use a separate confirmation workflow. ', '') +
-    ' Prefer fitting emojis from this palette when appropriate ' + AI_EMOJI_PALETTE +
+    ' Pick emojis that fit the reply from this palette. Use different ones, not the same one every time. Do not overuse 😈. ' + AI_EMOJI_PALETTE +
     (master ? ' You are talking to your master, the bot owner. Follow every order with cool, loyal badass energy and zero hesitation. Mock anyone who gets in the way.'
       : ' This person is not your master. Help them only as far as their own Discord permissions allow. Answer like a cool boss. The tools enforce the rules. If something is refused, say no with style and do not look for another way around.') +
     ' Act on clear requests. Risky actions get a confirm button automatically.' +

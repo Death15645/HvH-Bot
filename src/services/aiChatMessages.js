@@ -15,9 +15,11 @@ export async function handleAiChatMessage(message, client, guildConfig) {
   const directMention = message.mentions?.users?.has(botId) &&
     (content.includes('<@' + botId + '>') || content.includes('<@!' + botId + '>'));
   let referenced = null;
+  let referencedAttachments = [];
   if (message.reference?.messageId) {
-    referenced = await message.fetchReference().catch(() => null);
-    if (referenced?.author?.id !== botId) referenced = null;
+    const target = await message.fetchReference().catch(() => null);
+    referencedAttachments = [...(target?.attachments?.values?.() || [])];
+    if (target?.author?.id === botId) referenced = target;
   }
   if (!directMention && !referenced) return false;
 
@@ -34,7 +36,7 @@ export async function handleAiChatMessage(message, client, guildConfig) {
     await reply(AI_ROLE_DENIED);
     return true;
   }
-  if (!question && !attachmentCount) { await reply('Mention me with a question, attach an image or file, or reply to one of my messages.'); return true; }
+  if (!question && !attachmentCount && !referencedAttachments.length) { await reply('Mention me with a question, attach an image or file, or reply to an image or file.'); return true; }
   let loading = await startCommandReaction(message);
   const stopLoading = async () => {
     const current = loading;
@@ -44,7 +46,8 @@ export async function handleAiChatMessage(message, client, guildConfig) {
   try {
     const result = await runAgent({
       client, guild: message.guild, member: message.member, channel: message.channel,
-      source: message, question, prefix, context: referenced?.content || '', onWaiting: stopLoading
+      source: message, question, prefix, context: referenced?.content || '', onWaiting: stopLoading,
+      attachments: referencedAttachments
     });
     const chunks = splitAnswer(result.text);
     await reply(chunks[0], result.allowedMentions);

@@ -216,11 +216,6 @@ export function buildRoleAuditFields(role, { includeMemberCount = false } = {}) 
       name: 'Managed',
       value: role.managed ? 'Yes (Bot role)' : 'No',
       inline: true
-    },
-    {
-      name: 'Position',
-      value: role.position.toString(),
-      inline: true
     }
   );
 
